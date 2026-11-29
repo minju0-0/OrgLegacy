@@ -36,7 +36,7 @@
   </div>
 </header>
 
-<div class="home" data-home data-state="{{ home_state|default:'ready' }}"{% if preview %} data-preview="{{ preview }}"{% endif %}>
+<div class="home" data-home data-state="{{ home_state|default:'ready' }}">
 
 {% if home_state == 'loading' %}
   {# LOADING: swap this in while the first request is in flight. Same shape as the ready state: top row, then cards. #}
@@ -147,7 +147,7 @@
     </dl>
     {% endif %}
     <div class="org__foot">
-      <div class="avatar-stack" aria-hidden="true">{% for m in org.members|slice:":3" %}<span class="avatar avatar--sm">{{ m.username|slice:":1" }}</span>{% endfor %}</div>
+      <div class="avatar-stack" aria-hidden="true">{% for m in org.members|slice:":3" %}<span class="avatar avatar--sm">{% if m.avatar_url %}<img class="avatar__img" src="{{ m.avatar_url }}" alt="">{% else %}{{ m.username|slice:":1" }}{% endif %}</span>{% endfor %}</div>
       <span class="org__count">{{ org.member_count }} member{{ org.member_count|pluralize }}</span>
       {% if org.last_activity %}<span class="org__active">{% include "shared/ui/_icon.html" with name="clock" class="icon--sm" %}{{ org.last_activity }}</span>{% endif %}
     </div>
@@ -236,6 +236,10 @@
         <label class="field__label" for="charter-ay">First A.Y.</label>
         <div class="field__control"><input class="form-input" id="charter-ay" name="academic_year" type="text" maxlength="9" inputmode="numeric" autocomplete="off" placeholder="2026-2027" required></div>
         <div class="field__help">The academic year you are opening the record for.</div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="charter-desc">Description (optional)</label>
+        <div class="field__control"><textarea class="form-input" id="charter-desc" name="description" rows="2" maxlength="1000" placeholder="What your organization does..."></textarea></div>
       </div>
       <p class="form-feedback" id="charter-feedback" role="status" aria-live="polite"></p>
     </form>

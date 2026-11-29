@@ -1,0 +1,39 @@
+{% extends "shared/layout_app.html" %}
+{% load static %}
+{% block title %}Recent activity | OrgLegacy{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/home/home.css' %}">{% endblock %}
+{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><strong>Recent activity</strong>{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">Recent activity</h1>
+    <p class="page-head__sub">Latest memberships, event logs, handover notes, and approvals across all organizations you belong to.</p>
+  </div>
+  <div class="page-head__actions">
+    <a href="{% url 'home' %}" class="btn btn--outline">Back to Home</a>
+  </div>
+</header>
+
+{% if activity %}
+<section class="card feed feed--solo" aria-label="Full recent activity feed">
+  <ol class="feed__list" style="max-height: none;" role="list">
+    {% for a in activity %}
+    <li class="feed__row">
+      <span class="avatar avatar--sm" aria-hidden="true">{{ a.actor|slice:":1" }}</span>
+      <div class="feed__body">
+        <p class="feed__text" title="{{ a.actor }} {{ a.text }}"><strong>{{ a.actor }}</strong> {{ a.text }}</p>
+        <p class="feed__meta"><span>{{ a.org }}</span><span class="t-mono">{{ a.ay }}</span></p>
+      </div>
+      <time class="feed__time"{% if a.at %} datetime="{{ a.at }}"{% endif %}>{{ a.ago }}</time>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% else %}
+<div class="empty">
+  <h2 class="empty__title">No activity yet.</h2>
+  <p class="empty__text">When members join, log events, write handover notes or vote on transitions, entries appear here.</p>
+</div>
+{% endif %}
+{% endblock %}

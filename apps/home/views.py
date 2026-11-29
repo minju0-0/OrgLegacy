@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 
@@ -7,13 +6,7 @@ from apps.shared.selectors import activity_for_home, attention_for_home, organiz
 
 @login_required
 def home_view(request):
-    """Context contract for the Home screen: see docs/HOME.md.
-
-    Real data today: `organizations` (with each Executive's share code), `attention` (join codes about to
-    expire), `activity` (recent seats), and the bell (`notifications`, from apps.notifications.context).
-    Home only displays. Every button's logic lives in the slice that owns it: org:create in organizations,
-    join:* in join, share:regenerate in joincodes, org:leave-confirm in members (see the scripts below).
-    """
+    """Home dashboard: attention to-dos, recent activity, and organization cards."""
     context = {
         "organizations": organizations_for_home(request.user),
         "attention": attention_for_home(request.user),
@@ -21,9 +14,18 @@ def home_view(request):
         "show_attention": True,
         "home_state": "ready",
     }
-
-    if settings.DEBUG and request.GET.get("preview"):              # design preview, delete with preview.py
-        from .preview import preview_context
-        context.update(preview_context(request.GET["preview"]))
-
     return render(request, "home/home.html", context)
+
+
+@login_required
+def attention_all_view(request):
+    """Full list of cross-organization items needing the user's attention."""
+    items = attention_for_home(request.user, limit=None)
+    return render(request, "home/attention_all.html", {"attention": items})
+
+
+@login_required
+def activity_all_view(request):
+    """Full recent activity feed across all organizations the user belongs to."""
+    feed = activity_for_home(request.user, limit=100)
+    return render(request, "home/activity_all.html", {"activity": feed})

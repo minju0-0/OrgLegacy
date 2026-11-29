@@ -62,3 +62,62 @@ class HomeDataTests(TestCase):
         other = make_user()
         self.client.force_login(other)
         self.assertEqual(self.client.get(reverse("notifications_go", args=[n.pk])).status_code, 404)
+
+    def test_attention_and_activity_full_pages_and_last_activity(self):
+        from datetime import date, timedelta
+        from apps.accounts.models import Event, EventLog, HandoverNote
+
+        past_event = Event.objects.create(
+            organization=self.org,
+            term=self.term,
+            title="Past Event Missing Log",
+            date=date.today() - timedelta(days=3),
+            created_by=self.member,
+        )
+        past_event.volunteers.add(self.member)
+        logged_event = Event.objects.create(
+            organization=self.org,
+            term=self.term,
+            title="Logged Assembly",
+            date=date.today() - timedelta(days=1),
+            created_by=self.member,
+        )
+        EventLog.objects.create(
+            event=logged_event,
+            author=self.member,
+            what_happened="Strong attendance from freshmen.",
+        )
+        HandoverNote.objects.create(
+            organization=self.org,
+            term=self.term,
+            author=self.member,
+            scope=HandoverNote.Scope.ORGANIZATION,
+            content="Budget tracker location.",
+        )
+
+        self.client.force_login(self.member)
+        home = self.client.get(reverse("home"))
+        self.assertEqual(home.status_code, 200)
+        self.assertTrue(home.context["organizations"][0]["last_activity"])
+
+        att = self.client.get(reverse("home_attention"))
+        self.assertEqual(att.status_code, 200)
+        self.assertContains(att, past_event.title)
+        self.assertContains(att, "Add log")
+
+        act = self.client.get(reverse("home_activity"))
+        self.assertEqual(act.status_code, 200)
+        self.assertContains(act, "logged Logged Assembly")
+        self.assertContains(act, "wrote a handover note for the organization")
+
+    def test_custom_error_pages_render(self):
+        from django.test import override_settings
+        with override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver"]):
+            self.client.force_login(self.member)
+            r404 = self.client.get("/orgs/999999/")
+            self.assertEqual(r404.status_code, 404)
+            self.assertContains(r404, "Record not found.", status_code=404)
+
+            r403 = self.client.get(reverse("organization_edit", args=[self.org.pk]))
+            self.assertEqual(r403.status_code, 403)
+            self.assertContains(r403, "You can't do that here.", status_code=403)

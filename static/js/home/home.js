@@ -99,7 +99,7 @@
   (function () {
     var panel = $('[data-charter]'); if (!panel) return;
     var dlg = panel.closest('dialog'), form = $('#charter-form', panel);
-    var name = $('#charter-name', panel), acr = $('#charter-acronym', panel), ay = $('#charter-ay', panel), fb = $('#charter-feedback', panel);
+    var name = $('#charter-name', panel), acr = $('#charter-acronym', panel), ay = $('#charter-ay', panel), desc = $('#charter-desc', panel), fb = $('#charter-feedback', panel);
     function say(t, kind) { fb.textContent = t; fb.className = 'form-feedback' + (kind ? ' is-' + kind : ''); }
     acr.addEventListener('input', function () { acr.value = acr.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
     form.addEventListener('submit', function (e) {
@@ -107,7 +107,7 @@
       if (!name.value.trim()) { say('Give the organization a name.', 'error'); name.focus(); return; }
       if (!/^\d{4}\s*[-\u2013]\s*\d{4}$/.test(ay.value.trim())) { say('Enter the A.Y. as two years, like 2026-2027.', 'error'); ay.focus(); return; }
       say('', '');
-      var detail = { name: name.value.trim(), acronym: acr.value, academicYear: ay.value.replace(/\s*[\u2013]\s*/, '-').trim() };
+      var detail = { name: name.value.trim(), acronym: acr.value, academicYear: ay.value.replace(/\s*[\u2013]\s*/, '-').trim(), description: desc ? desc.value.trim() : '' };
       connected('org:create', form, detail, function () { OL_close(dlg); }, function (m) { say(m, 'error'); });
     });
     document.addEventListener('click', function (e) { if (e.target.closest('[data-dialog-open="charter-modal"]')) setTimeout(function () { name.focus(); }, 60); });
@@ -165,6 +165,8 @@
   })();
 
   OL.default('home:retry', function () { location.reload(); });
+  OL.register('attention:view-all', function () { window.location.assign('/home/attention/'); });
+  OL.register('activity:view-all', function () { window.location.assign('/home/activity/'); });
 
   /* ---------------- 5. Filter the organizations by status, and sort them (finding one by name is the top bar search) ---------------- */
   (function () {
@@ -195,24 +197,6 @@
     }); });
     var clear = $('[data-clear-filters]'); if (clear) clear.addEventListener('click', function () {
       state = { status: 'all', sort: state.sort }; segs.forEach(function (o) { o.setAttribute('aria-pressed', o.getAttribute('data-filter') === 'all' ? 'true' : 'false'); }); apply();
-    });
-  })();
-
-  /* ---------------- Preview only: a demo search so every search state can be reviewed ---------------- */
-  (function () {
-    var home = $('[data-home][data-preview]'); if (!home) return;
-    var pool = {
-      'Events': [['Leadership summit', 'JPCS, A.Y. 2026-2027'], ['Freshmen welcome', 'JPCS, A.Y. 2025-2026'], ['Foundation day booth', 'CSC, A.Y. 2025-2026']],
-      'Suppliers': [['Print Hub', 'Printing, 4 out of 5'], ['Cebu Sound Rentals', 'Sound system, 5 out of 5']],
-      'Handover notes': [['Logistics handover', 'CDS, A.Y. 2025-2026'], ['Events committee handover', 'CSC, A.Y. 2025-2026']]
-    };
-    OL.search.connect(function (query) {
-      var t = query.toLowerCase(), g = [];
-      if (t === 'zzz') throw new Error('demo error');
-      var orgs = $$('[data-org-card]').filter(function (c) { return c.getAttribute('data-name').indexOf(t) !== -1; }).map(function (c) { return { id: c.getAttribute('data-org'), title: $('.org__name', c).textContent.trim(), meta: c.getAttribute('data-ay') }; });
-      if (orgs.length) g.push({ label: 'Organizations', items: orgs });
-      Object.keys(pool).forEach(function (k) { var it = pool[k].filter(function (r) { return r[0].toLowerCase().indexOf(t) !== -1; }).map(function (r, i) { return { id: k + i, title: r[0], meta: r[1] }; }); if (it.length) g.push({ label: k, items: it }); });
-      return new Promise(function (res) { setTimeout(function () { res(g); }, 350); });
     });
   })();
 

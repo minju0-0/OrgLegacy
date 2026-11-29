@@ -1,0 +1,40 @@
+{% extends "shared/layout_app.html" %}
+{% load static %}
+{% block title %}Needs your attention | OrgLegacy{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/home/home.css' %}">{% endblock %}
+{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><strong>Needs your attention</strong>{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">Needs your attention</h1>
+    <p class="page-head__sub">Everything awaiting your approval, handover notes, event logs, or expiring codes across your organizations.</p>
+  </div>
+  <div class="page-head__actions">
+    <a href="{% url 'home' %}" class="btn btn--outline">Back to Home</a>
+  </div>
+</header>
+
+{% if attention %}
+<section class="card attn attn--solo" aria-label="All items needing your attention">
+  <ul class="attn__list" style="max-height: none;" role="list">
+    {% for a in attention %}
+    <li class="attn__row">
+      <span class="attn__ico" aria-hidden="true">{% if a.kind == 'approval' %}{% include "shared/ui/_icon.html" with name="check-circle" %}{% elif a.kind == 'handover' or a.kind == 'note' %}{% include "shared/ui/_icon.html" with name="note" %}{% elif a.kind == 'event' %}{% include "shared/ui/_icon.html" with name="calendar" %}{% else %}{% include "shared/ui/_icon.html" with name="key" %}{% endif %}</span>
+      <div class="attn__body">
+        <p class="attn__title">{{ a.title }}</p>
+        <p class="attn__meta"><span class="attn__org">{{ a.org }}</span><span class="t-mono">{{ a.ay }}</span>{% if a.stamp %}<span class="stamp stamp--pending">{{ a.stamp }}</span>{% endif %}{% if a.due %}<span class="attn__due">{% include "shared/ui/_icon.html" with name="clock" class="icon--sm" %}{{ a.due }}</span>{% endif %}</p>
+      </div>
+      {% if a.url %}<a class="btn btn--outline btn--sm attn__act" href="{{ a.url }}">{{ a.action }}</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<div class="empty">
+  {% include "shared/ui/_icon.html" with name="check-circle" class="icon--lg" %}
+  <h2 class="empty__title">You're all caught up.</h2>
+  <p class="empty__text">Approvals, handover notes, event logs and expiring join codes that need you will appear here.</p>
+</div>
+{% endif %}
+{% endblock %}
