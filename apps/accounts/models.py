@@ -1,17 +1,47 @@
 """
-Tables: User, Organization, Committee, Term, Membership, JoinCode,
-Event, Supplier, SupplierRating, HandoverNote, TermSignOff, Notification
+Tables: User, UserSession, Organization, Committee, Term, TermPlan, Membership,
+JoinCode, Event, EventLog, Supplier, SupplierRating, HandoverNote, TermSignOff, Notification
 """
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 
 
 # User
 class User(AbstractUser):
+    course = models.CharField(max_length=80, blank=True)
+    year_level = models.CharField(max_length=20, blank=True)
+    contact_number = models.CharField(max_length=20, blank=True)
+    bio = models.TextField(max_length=280, blank=True)
+    avatar_url = models.TextField(blank=True)
+    notification_prefs = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.username
+
+
+# UserSession: tracks active browser/device sessions for Security settings
+class UserSession(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tracked_sessions",
+    )
+    session_key = models.CharField(max_length=40, unique=True)
+    device = models.CharField(max_length=120)
+    kind = models.CharField(max_length=10, default="desktop")
+    place = models.CharField(max_length=120, blank=True)
+    last_active = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["user", "-last_active"], name="usersession_user_active_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.device}"
 
 
 # Organization
@@ -70,6 +100,13 @@ class Term(models.Model):
                 condition=models.Q(status__in=["ACTIVE", "PENDING_SIGNOFF"]),
                 name="one_live_term_per_organization",
             ),
+            models.CheckConstraint(
+                condition=models.Q(end_date__gt=models.F("start_date")),
+                name="term_end_after_start",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["organization", "status"], name="term_org_status_idx"),
         ]
 
     def __str__(self):
@@ -77,13 +114,16 @@ class Term(models.Model):
 
 
 # TermPlan: the next A.Y. an organization has set up while the current one is still live.
-# A Term row can only be ACTIVE, PENDING_SIGNOFF or CLOSED, and only one may be live, so the next A.Y.'s name and
-# dates wait here until the sign-off (Phase 6) closes the current term and turns this plan into the new ACTIVE Term.
+# A Term row can only be ACTIVE, PENDING_SIGNOFF or CLOSED, and only one may be live, so the next A.Y.'s name,
+# dates, and incoming Executive nominee slate wait here until sign-off closes the current term.
 class TermPlan(models.Model):
     term = models.OneToOneField(Term, on_delete=models.CASCADE, related_name="plan")
     label = models.CharField(max_length=100)
     start_date = models.DateField()
     end_date = models.DateField()
+    nominees = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, blank=True, related_name="nominated_term_plans"
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="term_plans"
     )
@@ -146,12 +186,22 @@ class Membership(models.Model):
                 condition=models.Q(role="MEMBER"),
                 name="one_committee_seat_per_org_per_term",
             ),
+            # Enforces uniqueness for cross-committee Member seats (where committee is NULL in Postgres)
+            models.UniqueConstraint(
+                fields=["user", "organization", "term"],
+                condition=models.Q(role="MEMBER", committee__isnull=True),
+                name="one_cross_committee_member_seat_per_org_per_term",
+            ),
             # A committee cannot have two heads in the same term
             models.UniqueConstraint(
                 fields=["organization", "committee", "term"],
                 condition=models.Q(role="COMMITTEE_HEAD"),
                 name="one_head_per_committee_per_term",
             ),
+        ]
+        indexes = [
+            models.Index(fields=["organization", "term"], name="membership_org_term_idx"),
+            models.Index(fields=["user", "term"], name="membership_user_term_idx"),
         ]
 
     def __str__(self):
@@ -185,6 +235,12 @@ class JoinCode(models.Model):
     )
     expires_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["organization", "expires_at"], name="joincode_org_expires_idx"),
+        ]
 
     def __str__(self):
         return self.code
@@ -212,6 +268,11 @@ class Event(models.Model):
     volunteers = models.ManyToManyField(
         settings.AUTH_USER_MODEL, blank=True, related_name="volunteered_events"
     )
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["organization", "term", "date"], name="event_org_term_date_idx"),
+        ]
 
     def __str__(self):
         return self.title
@@ -261,6 +322,18 @@ class SupplierRating(models.Model):
     score = models.PositiveSmallIntegerField()  # 1 to 5
     comment = models.TextField(blank=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["supplier", "rated_by"],
+                name="one_rating_per_user_per_supplier",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(score__gte=1, score__lte=5),
+                name="supplier_rating_score_range",
+            ),
+        ]
+
     def __str__(self):
         return f"{self.supplier} - {self.score}/5"
 
@@ -292,6 +365,11 @@ class HandoverNote(models.Model):
     )
     content = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["organization", "term", "created_at"], name="handover_org_term_created_idx"),
+        ]
 
     def __str__(self):
         return f"{self.scope} note - {self.term}"
@@ -329,10 +407,16 @@ class Notification(models.Model):
         on_delete=models.CASCADE,
         related_name="notifications",
     )
+    organization_name = models.CharField(max_length=150, blank=True)
     message = models.CharField(max_length=255)
     link = models.CharField(max_length=255, blank=True)
     read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["recipient", "read", "created_at"], name="notif_recip_read_created_idx"),
+        ]
 
     def __str__(self):
         return self.message

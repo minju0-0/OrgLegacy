@@ -19,28 +19,24 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Load environment variables from .env file
 load_dotenv(BASE_DIR / '.env')
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
-
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('SECRET_KEY')
 if not SECRET_KEY:
     raise ValueError("SECRET_KEY environment variable is not set. Check your .env file.")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
+DEBUG = os.getenv('DEBUG', 'False').lower() in ('true', '1', 'yes')
 
 ALLOWED_HOSTS = [host.strip() for host in os.getenv('ALLOWED_HOSTS', '').split(',') if host.strip()]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip() for origin in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if origin.strip()
+]
 
 
 # Application definition
 #
 # Vertical slicing: every business capability is its own app under
-# apps/. `apps.accounts` is the one exception — it is not a screen a
-# user visits, but a small shared area holding the Profile model that
-# apps.register, apps.profile, and apps.settings all depend on. This
-# keeps those three features from importing one another directly.
-
+# apps/. `apps.accounts` holds the shared data models and signals.
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -53,19 +49,14 @@ INSTALLED_APPS = [
     'apps.accounts',
 
     # Feature apps (vertical slices)
+    'apps.landing',
     'apps.login',
     'apps.register',
     'apps.home',
     'apps.profile',
     'apps.settings',
 
-    # Organization and membership slices (Phase 1). One responsibility each:
-    #   organizations  charter an organization, its page and A.Y. shelf
-    #   committees     create, rename and deactivate committees
-    #   members        the roster, leaving, removing a member
-    #   joincodes      issue and revoke join codes
-    #   join           redeem a join code (preview, then confirm)
-    #   notifications  the bell: read, mark as read
+    # Organization and membership slices (Phase 1)
     'apps.organizations',
     'apps.committees',
     'apps.members',
@@ -73,21 +64,21 @@ INSTALLED_APPS = [
     'apps.join',
     'apps.notifications',
 
-    # Phase 3: log what the organization did, scoped to its ACTIVE A.Y.
+    # Phase 3: Events and volunteer logs
     'apps.events',
-    'apps.eventlogs',   # volunteers write what happened, and what they learned, inside an event
+    'apps.eventlogs',
 
-    # Phase 4: the vendor directory (suppliers) and rating one (ratings)
+    # Phase 4: Suppliers and ratings
     'apps.suppliers',
     'apps.ratings',
 
-    # Phase 2: set up the next A.Y. while the current one is live
+    # Phase 2: Next A.Y. planning
     'apps.terms',
 
-    # Phase 5: Handover notes written by outgoing officers
+    # Phase 5: Handover notes
     'apps.handovernotes',
 
-    # Phase 6: Collective executive review and sign-off
+    # Phase 6: Collective executive sign-off
     'apps.signoffs',
 
     # Phase 7: Searchable institutional memory archive
@@ -100,6 +91,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'apps.accounts.middleware.ActiveSessionMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -126,27 +118,25 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 
 # Database
-# https://docs.djangoproject.com/en/6.1/ref/settings/#databases
-
-DATABASES = {
-    'default': dj_database_url.config(
-        default=os.getenv('DATABASE_URL'),
-        conn_max_age=600,
-        ssl_require=True
-    )
-}
-
-# DATABASES = {
-#     'default': {
-#         'ENGINE': 'django.db.backends.sqlite3',
-#         'NAME': BASE_DIR / 'db.sqlite3',
-#     }
-# }
+_db_url = os.getenv('DATABASE_URL', '')
+if _db_url:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            _db_url,
+            conn_max_age=600,
+            ssl_require=_db_url.startswith('postgres'),
+        )
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation
-# https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -165,11 +155,9 @@ AUTH_PASSWORD_VALIDATORS = [
 AUTH_USER_MODEL = 'accounts.User'
 
 # Internationalization
-# https://docs.djangoproject.com/en/6.1/topics/i18n/
-
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = os.getenv('TIME_ZONE', 'Asia/Manila')
 
 USE_I18N = True
 
@@ -177,14 +165,6 @@ USE_TZ = True
 
 
 # Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.1/howto/static-files/
-#
-# Assets are organized by feature: static/css/<feature>/,
-# static/js/<feature>/, static/images/<feature>/. Truly cross-cutting
-# assets (shared design tokens/reset, the toast + slide-transition
-# script, the auth hero photo) live under the "shared" subfolder
-# instead of duplicated across features.
-
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
@@ -196,10 +176,31 @@ LOGOUT_REDIRECT_URL = 'login'
 
 
 # Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
+_default_mail_backend = (
+    'django.core.mail.backends.console.EmailBackend'
+    if DEBUG
+    else 'django.core.mail.backends.smtp.EmailBackend'
+)
+_mail_backend = os.getenv('EMAIL_BACKEND', _default_mail_backend)
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
+        'BACKEND': _mail_backend,
+    }
 }
+if _mail_backend == 'django.core.mail.backends.smtp.EmailBackend':
+    MAILERS['default']['OPTIONS'] = {
+        'host': os.getenv('EMAIL_HOST', 'localhost'),
+        'port': int(os.getenv('EMAIL_PORT', '587')),
+        'username': os.getenv('EMAIL_HOST_USER', ''),
+        'password': os.getenv('EMAIL_HOST_PASSWORD', ''),
+        'use_tls': os.getenv('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes'),
+    }
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'OrgLegacy <noreply@orglegacy.local>')
+
+if not DEBUG:
+    SECURE_SSL_REDIRECT = os.getenv('SECURE_SSL_REDIRECT', 'True').lower() in ('true', '1', 'yes')
+    SESSION_COOKIE_SECURE = os.getenv('SESSION_COOKIE_SECURE', 'True').lower() in ('true', '1', 'yes')
+    CSRF_COOKIE_SECURE = os.getenv('CSRF_COOKIE_SECURE', 'True').lower() in ('true', '1', 'yes')
+    SECURE_HSTS_SECONDS = int(os.getenv('SECURE_HSTS_SECONDS', '31536000'))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
