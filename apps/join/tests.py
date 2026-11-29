@@ -115,3 +115,54 @@ class RedeemTests(TestCase):
     def test_anonymous_gets_401_json(self):
         self.client.logout()
         self.assertEqual(self.call("join_redeem").status_code, 401)
+
+
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+import threading  # noqa: E402
+from django.test import TransactionTestCase  # noqa: E402
+from django.db import connections  # noqa: E402
+
+
+class JoinConcurrencyTests(TransactionTestCase):
+    def test_concurrent_redemption_respects_max_uses(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.accounts.models import JoinCode, Membership
+        from apps.shared.testing import make_org, make_user
+
+        org, term, _exec = make_org()
+        code = JoinCode.objects.create(
+            code="RACE9999",
+            organization=org,
+            role=Membership.Role.MEMBER,
+            created_by=_exec,
+            max_uses=1,
+            expires_at=timezone.now() + timedelta(days=2),
+        )
+        users = [make_user(f"racer{i}") for i in range(4)]
+        barrier = threading.Barrier(len(users))
+
+        def attempt(user):
+            client = self.client_class()
+            client.force_login(user)
+            try:
+                barrier.wait(timeout=5)
+                resp = client.post(
+                    reverse("join_redeem"),
+                    {"code": "RACE9999"},
+                    content_type="application/json",
+                )
+                return resp.status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=len(users)) as pool:
+            statuses = list(pool.map(attempt, users))
+
+        self.assertEqual(statuses.count(201), 1, f"Expected exactly 1 winner, got {statuses}")
+        code.refresh_from_db()
+        self.assertEqual(code.uses_count, 1)
+        self.assertEqual(
+            Membership.objects.filter(organization=org, term=term, role=Membership.Role.MEMBER).count(),
+            1,
+        )

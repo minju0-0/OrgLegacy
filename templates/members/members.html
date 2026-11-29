@@ -8,8 +8,8 @@
 {% block content %}
 {% comment %}
   MEMBERS. Context: seats (Membership rows with user and committee, Executives first), headcount,
-  can_remove (Executive on an ACTIVE A.Y.), can_leave, sole_executive.
-  Hooks: member:remove (opens the confirmation), member:leave (opens the confirmation).
+  can_remove / can_edit_titles (Executive on an ACTIVE A.Y.), can_leave, sole_executive.
+  Hooks: member:title, member:remove, member:leave.
 {% endcomment %}
 <header class="page-head">
   <div>
@@ -21,21 +21,28 @@
   </div>
 </header>
 
+{% if not access.is_open %}
+<div class="alert alert--info" role="status" style="margin-bottom: var(--space-6);">{% include "shared/ui/_icon.html" with name="lock" %}<p>This A.Y. cannot be changed, so the roster is read-only.</p></div>
+{% endif %}
+
 <div class="ledger-wrap">
   <table class="ledger ledger--stack members">
-    <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Committee</th><th scope="col">Joined</th>{% if can_remove %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Committee</th><th scope="col">Joined</th>{% if can_remove or can_edit_titles %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
     <tbody>
       {% for s in seats %}
       <tr>
         <td class="ledger__lead" data-label="Person">
-          <span class="who"><span class="avatar avatar--sm {% if s.role == 'EXECUTIVE' %}avatar--oxblood{% elif s.role == 'COMMITTEE_HEAD' %}avatar--kraft{% endif %}" aria-hidden="true">{{ s.user.first_name|default:s.user.username|slice:":1" }}{{ s.user.last_name|slice:":1" }}</span>
+          <span class="who"><span class="avatar avatar--sm {% if s.role == 'EXECUTIVE' %}avatar--oxblood{% elif s.role == 'COMMITTEE_HEAD' %}avatar--kraft{% endif %}" aria-hidden="true">{% if s.user.avatar_url %}<img class="avatar__img" src="{{ s.user.avatar_url }}" alt="">{% else %}{{ s.user.first_name|default:s.user.username|slice:":1" }}{{ s.user.last_name|slice:":1" }}{% endif %}</span>
             <span class="who__text"><span class="ledger__primary">{{ s.user.get_full_name|default:s.user.username }}{% if s.user_id == user.pk %} <span class="who__you">(you)</span>{% endif %}</span><span class="ledger__secondary t-mono">@{{ s.user.username }}</span></span></span>
         </td>
         <td data-label="Role"><span class="chip {% if s.role == 'EXECUTIVE' %}chip--exec{% elif s.role == 'COMMITTEE_HEAD' %}chip--head{% else %}chip--member{% endif %}">{{ s.get_role_display }}</span>{% if s.title %}<span class="ledger__secondary">{{ s.title }}</span>{% endif %}</td>
         <td data-label="Committee">{% if s.committee %}{{ s.committee.name }}{% else %}<span class="t-muted">All committees</span>{% endif %}</td>
         <td data-label="Joined" class="ref">{{ s.created_at|date:"j M Y" }}</td>
-        {% if can_remove %}
-        <td class="ledger__act">{% if s.user_id != user.pk and s.role != 'EXECUTIVE' %}<button type="button" class="link-btn link-btn--danger" data-action="member:remove" data-url="{% url 'member_remove' organization.pk s.pk %}" data-name="{{ s.user.get_full_name|default:s.user.username }}" aria-label="Remove {{ s.user.get_full_name|default:s.user.username }}">Remove</button>{% endif %}</td>
+        {% if can_remove or can_edit_titles %}
+        <td class="ledger__act">
+          {% if can_edit_titles %}<button type="button" class="link-btn" data-action="member:title" data-url="{% url 'member_title' organization.pk s.pk %}" data-name="{{ s.user.get_full_name|default:s.user.username }}" data-title="{{ s.title }}" aria-label="Set title for {{ s.user.get_full_name|default:s.user.username }}">{% if s.title %}Edit title{% else %}Set title{% endif %}</button>{% endif %}
+          {% if can_remove and s.user_id != user.pk and s.role != 'EXECUTIVE' %}{% if can_edit_titles %} &nbsp;{% endif %}<button type="button" class="link-btn link-btn--danger" data-action="member:remove" data-url="{% url 'member_remove' organization.pk s.pk %}" data-name="{{ s.user.get_full_name|default:s.user.username }}" aria-label="Remove {{ s.user.get_full_name|default:s.user.username }}">Remove</button>{% endif %}
+        </td>
         {% endif %}
       </tr>
       {% endfor %}
@@ -60,6 +67,27 @@
     <div class="modal__foot">
       <button type="button" class="btn btn--outline" data-dialog-close>Stay</button>
       <button type="submit" form="member-leave-form" class="btn btn--danger">Leave organization</button>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+
+{% if can_edit_titles %}
+<dialog class="overlay modal modal--form" id="member-title-modal" aria-labelledby="member-title-heading">
+  <div class="modal__panel">
+    <span class="modal__tab" aria-hidden="true">Title</span>
+    <div class="modal__titlerow"><h2 class="modal__title" id="member-title-heading">Officer title for <span data-title-member="name">this member</span></h2></div>
+    <form method="post" id="member-title-form" action="" class="modal__form form-stack">
+      {% csrf_token %}
+      <div class="field">
+        <label class="field__label" for="member-title-input">Seat title</label>
+        <div class="field__control"><input class="form-input" id="member-title-input" name="title" type="text" maxlength="100" placeholder="e.g. President, Treasurer, Logistics Secretary" autocomplete="off"></div>
+        <p class="field__help">Leave blank to clear the title.</p>
+      </div>
+    </form>
+    <div class="modal__foot">
+      <button type="button" class="btn btn--outline" data-dialog-close>Cancel</button>
+      <button type="submit" form="member-title-form" class="btn btn--primary">Save title</button>
     </div>
   </div>
 </dialog>

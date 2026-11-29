@@ -7,15 +7,20 @@
 
 {% block content %}
 {% comment %}
-  ORGANIZATION PAGE. One organization, seen from the A.Y. the person works in.
-  Context: organization, term, access (role, seat), ay, founder, counts {members, committees, events, suppliers}, recent_events, years [{label, status, is_this, dates}].
-  This page only describes. Moving around is the sidebar's job (one way to each page), so there are no links here.
+  ORGANIZATION PAGE. One organization, seen from the A.Y. the person works in (or a closed A.Y. selected from the shelf).
+  This page only describes. Moving around is the sidebar's job (one way to each page), so there are no links here except shelf spines and recent events.
 {% endcomment %}
 <header class="page-head">
   <div>
     <h1 class="page-head__title">{{ organization.name }}</h1>
     <p class="page-head__sub">{% if organization.acronym %}<span class="t-mono">{{ organization.acronym }}</span> &nbsp;{% endif %}<span class="t-mono">{{ ay }}</span></p>
+    {% if organization.description %}<p class="page-head__desc">{{ organization.description }}</p>{% endif %}
   </div>
+  {% if can_edit_org %}
+  <div class="page-head__actions">
+    <button type="button" class="btn btn--outline" data-dialog-open="org-edit-modal">{% include "shared/ui/_icon.html" with name="pencil" class="icon--sm" %}Edit details</button>
+  </div>
+  {% endif %}
 </header>
 
 {% if not access.is_open %}
@@ -60,7 +65,7 @@
   <h2 class="card__title" id="recent-title">{% if recent_events.0.date >= today %}Next and recent events{% else %}Recent events{% endif %}</h2>
   <ul class="recent__list" role="list">
     {% for e in recent_events %}
-    <li><a class="recent__row" href="{% url 'event_detail' organization.pk e.pk %}"><span class="t-mono recent__date">{{ e.date|date:"j M" }}</span><span class="recent__title">{{ e.title }}</span>{% if e.date >= today %}<span class="chip chip--outline">Upcoming</span>{% endif %}</a></li>
+    <li><a class="recent__row" href="{% url 'event_detail' organization.pk e.pk %}{{ org_nav.term_query }}"><span class="t-mono recent__date">{{ e.date|date:"j M" }}</span><span class="recent__title">{{ e.title }}</span>{% if e.date >= today %}<span class="chip chip--outline">Upcoming</span>{% endif %}</a></li>
     {% endfor %}
   </ul>
 </section>
@@ -79,7 +84,13 @@
   <ul class="shelf years__shelf" role="list">
     {% for y in years %}
     <li class="years__item">
+      {% if y.can_open and not y.is_this %}
+      <a class="years__spine-link" href="{% if y.is_live %}{% url 'organization_detail' organization.pk %}{% else %}?term={{ y.id }}{% endif %}" aria-label="Open {{ y.label }}, {% if y.status == 'ACTIVE' %}active{% elif y.status == 'PENDING_SIGNOFF' %}awaiting approval{% else %}closed{% endif %}">
+        <span class="spine {% if y.status == 'ACTIVE' %}spine--3{% elif y.status == 'PENDING_SIGNOFF' %}spine--4{% else %}spine--1{% endif %}{% if forloop.last %} spine--new{% endif %}" style="--h:8.5rem"><span class="spine__label">{{ y.label }}</span></span>
+      </a>
+      {% else %}
       <span class="spine {% if y.status == 'ACTIVE' %}spine--3{% elif y.status == 'PENDING_SIGNOFF' %}spine--4{% else %}spine--1{% endif %}{% if forloop.last %} spine--new{% endif %}" style="--h:8.5rem" role="img" aria-label="{{ y.label }}, {% if y.status == 'ACTIVE' %}active{% elif y.status == 'PENDING_SIGNOFF' %}awaiting approval{% else %}closed{% endif %}{% if y.is_this %}, the one you are viewing{% endif %}"><span class="spine__label">{{ y.label }}</span></span>
+      {% endif %}
       <span class="years__cap{% if y.is_this %} is-this{% endif %}">{% if y.is_this %}You are here{% else %}&nbsp;{% endif %}</span>
     </li>
     {% endfor %}
@@ -90,6 +101,36 @@
     </li>
     {% endif %}
   </ul>
-  <p class="t-muted years__note">{% if years|length == 1 %}Each A.Y. the organization completes will stand next to this one.{% else %}Oldest on the left. The newest stands tallest.{% endif %}</p>
+  <p class="t-muted years__note">{% if years|length == 1 %}Each A.Y. the organization completes will stand next to this one.{% else %}Oldest on the left. Select a spine to view that A.Y.'s records.{% endif %}</p>
 </section>
+
+{% if can_edit_org %}
+<dialog class="overlay modal modal--form" id="org-edit-modal" aria-labelledby="org-edit-title">
+  <div class="modal__panel">
+    <span class="modal__tab" aria-hidden="true">Details</span>
+    <div class="modal__titlerow"><h2 class="modal__title" id="org-edit-title">Edit organization details</h2></div>
+    <form method="post" action="{% url 'organization_edit' organization.pk %}" id="org-edit-form" class="modal__form form-stack">
+      {% csrf_token %}
+      <div class="field-row field-row--name">
+        <div class="field">
+          <label class="field__label" for="org-edit-name">Organization name</label>
+          <div class="field__control"><input class="form-input" id="org-edit-name" name="name" type="text" maxlength="150" value="{{ organization.name }}" required></div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="org-edit-acronym">Acronym</label>
+          <div class="field__control"><input class="form-input" id="org-edit-acronym" name="acronym" type="text" maxlength="12" value="{{ organization.acronym }}"></div>
+        </div>
+      </div>
+      <div class="field">
+        <label class="field__label" for="org-edit-desc">Description (optional)</label>
+        <div class="field__control"><textarea class="form-input" id="org-edit-desc" name="description" rows="3" maxlength="1000" placeholder="What this organization is about...">{{ organization.description }}</textarea></div>
+      </div>
+    </form>
+    <div class="modal__foot">
+      <button type="button" class="btn btn--outline" data-dialog-close>Cancel</button>
+      <button type="submit" form="org-edit-form" class="btn btn--primary">Save changes</button>
+    </div>
+  </div>
+</dialog>
+{% endif %}
 {% endblock %}

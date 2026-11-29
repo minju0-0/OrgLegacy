@@ -118,6 +118,12 @@ def redeem_view(request):
     role, where = _describe(code, term)
     who = request.user.get_full_name() or request.user.username
     if code.created_by_id != request.user.pk:
-        notify([code.created_by], f"{who} joined {org.name} with your join code.", reverse("member_list", args=[org.pk]))
+        notify(
+            [code.created_by],
+            f"{who} joined {org.name} with your join code.",
+            reverse("member_list", args=[org.pk]),
+            org=org.acronym or org.name,
+            pref_key="member_joined",
+        )
     messages.success(request, f"You joined {org.name} as {role}{where}.")
     return JsonResponse({"url": reverse("organization_detail", args=[org.pk])}, status=201)

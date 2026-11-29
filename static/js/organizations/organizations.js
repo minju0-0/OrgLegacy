@@ -12,8 +12,12 @@
   if (!OL) return;
 
   OL.register('org:create', function (el, d) {
-    return OL.post('/organizations/create/', { name: d.name, acronym: d.acronym, academicYear: d.academicYear })
-      .then(function (r) { window.location.assign(r.url); });   // the success toast is queued server-side and shows on the next page
+    return OL.post('/organizations/create/', {
+      name: d.name,
+      acronym: d.acronym,
+      academicYear: d.academicYear,
+      description: d.description || ''
+    }).then(function (r) { window.location.assign(r.url); });   // the success toast is queued server-side and shows on the next page
   });
 
   OL.register('org:open', function (el, d) { window.location.assign('/organizations/' + encodeURIComponent(d.org) + '/'); });

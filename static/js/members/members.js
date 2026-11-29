@@ -1,13 +1,18 @@
-/* Members: the hooks behind Remove and Leave on the roster, and the Home leave dialog.
-
-     member:remove     (el, {url, name})   open the confirmation for one person (roster)
-     member:leave      (el)                open the leave confirmation (roster)
-     org:leave-confirm (el, {org})         Home "Leave organization" dialog -> POST, then Home
-   Removing and leaving are form posts from their dialogs, so a failed request never leaves the page half changed. */
+/* Members: the hooks behind Title, Remove and Leave on the roster, and the Home leave dialog. */
 (function () {
   'use strict';
   var OL = window.OL; if (!OL) return;
   var $ = function (s, r) { return (r || document).querySelector(s); };
+
+  OL.register('member:title', function (el, d) {
+    var dlg = $('#member-title-modal'); if (!dlg) return;
+    $('#member-title-form', dlg).action = d.url;
+    $('[data-title-member="name"]', dlg).textContent = d.name || 'this member';
+    var inp = $('#member-title-input', dlg);
+    if (inp) inp.value = d.title || '';
+    window.olDialog.open(dlg);
+    if (inp) setTimeout(function () { inp.focus(); }, 60);
+  });
 
   OL.register('member:remove', function (el, d) {
     var dlg = $('#member-remove-modal'); if (!dlg) return;

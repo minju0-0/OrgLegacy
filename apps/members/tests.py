@@ -42,6 +42,20 @@ class RosterTests(TestCase):
         r = self.client.post(reverse("member_remove", args=[self.org.pk, own.pk]))
         self.assertEqual(r.status_code, 403)
 
+    def test_executive_can_set_and_clear_member_title_only(self):
+        url = reverse("member_title", args=[self.org.pk, self.seat.pk])
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.post(url, {"title": "President"}).status_code, 403)
+
+        self.client.force_login(self.owner)
+        self.assertRedirects(self.client.post(url, {"title": "  Logistics   Secretary  "}), self.list)
+        self.seat.refresh_from_db()
+        self.assertEqual(self.seat.title, "Logistics Secretary")
+
+        self.client.post(url, {"title": ""})
+        self.seat.refresh_from_db()
+        self.assertEqual(self.seat.title, "")
+
 
 class LeaveTests(TestCase):
     def setUp(self):
@@ -144,3 +158,42 @@ class LeavingEffectsTests(TestCase):
         self.client.force_login(self.owner)
         self.client.post(reverse("member_remove", args=[self.org.pk, seat.pk]))
         self.assertTrue(self.upcoming.volunteers.filter(pk=self.member.pk).exists())
+
+    def test_executive_leaving_during_pending_signoff_reverts_term_to_active(self):
+        from apps.accounts.models import TermSignOff
+        exec2 = make_user("exec2")
+        add_seat(exec2, self.org, self.term, Membership.Role.EXECUTIVE)
+        self.term.status = Term.Status.PENDING_SIGNOFF
+        self.term.save()
+        TermSignOff.objects.create(term=self.term, executive=self.owner, decision=TermSignOff.Decision.APPROVED)
+
+        self.client.force_login(exec2)
+        r = self.client.post(reverse("member_leave", args=[self.org.pk]))
+        self.assertRedirects(r, reverse("home"))
+        self.term.refresh_from_db()
+        self.assertEqual(self.term.status, Term.Status.ACTIVE)
+        self.assertFalse(TermSignOff.objects.filter(term=self.term).exists())
+        self.assertTrue(self.owner.notifications.filter(message__contains="returned to Active").exists())
+
+    def test_leaving_or_removing_drops_nomination_from_next_year_plan(self):
+        from datetime import date
+        from apps.accounts.models import TermPlan
+
+        plan = TermPlan.objects.create(
+            term=self.term,
+            label="A.Y. 2027-2028",
+            start_date=date(2027, 6, 1),
+            end_date=date(2028, 5, 31),
+            created_by=self.owner,
+        )
+        other = make_user("nominee2")
+        seat2 = add_seat(other, self.org, self.term)
+        plan.nominees.set([self.member, other])
+
+        self.leave()
+        self.assertFalse(plan.nominees.filter(pk=self.member.pk).exists())
+        self.assertTrue(plan.nominees.filter(pk=other.pk).exists())
+
+        self.client.force_login(self.owner)
+        self.client.post(reverse("member_remove", args=[self.org.pk, seat2.pk]))
+        self.assertFalse(plan.nominees.filter(pk=other.pk).exists())

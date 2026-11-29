@@ -1,4 +1,5 @@
 /* Organization page: the seat card, the numbers, the way in, the A.Y. shelf. */
+.page-head__desc { margin-top: var(--space-2); max-width: 60ch; font-size: var(--text-sm); color: var(--text-body); }
 .org-note { margin-bottom: var(--space-6); align-items: center; }
 .org-note p { margin: 0; }
 
@@ -22,6 +23,10 @@
 .years__item { position: relative; display: grid; justify-items: center; flex: none; }
 .years__item::before { content: ""; order: 2; justify-self: stretch; height: 8px; margin-inline: -0.3125rem; background: var(--ink); }
 .years__item .spine { order: 1; width: 3rem; }
+.years__spine-link { order: 1; display: block; text-decoration: none; border-radius: var(--radius-xs) var(--radius-xs) 0 0; }
+.years__spine-link .spine { transition: transform var(--dur-small) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .years__spine-link:hover .spine { transform: translateY(-6px); } }
+.years__spine-link:focus-visible { box-shadow: var(--focus-ring); }
 .years__item .spine__label { font-size: 0.75rem; letter-spacing: 0; }
 .years__cap { order: 3; margin-top: var(--space-2); font: var(--weight-semi) var(--text-xs)/1 var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--text-muted); }
 .years__cap.is-this { color: var(--text-strong); }
