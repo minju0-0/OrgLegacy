@@ -1,0 +1,40 @@
+{% extends "shared/layout_app.html" %}
+{% load static %}
+{% block title %}Unrated suppliers | {{ organization.name }}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/suppliers/suppliers.css' %}">{% endblock %}
+{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><a href="{% url 'supplier_list' organization.pk %}">Suppliers</a><span aria-hidden="true">/</span><strong>Unrated</strong>{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">Suppliers with no ratings</h1>
+    <p class="page-head__sub">{{ organization.name }}. Vendors nobody has rated yet. Worth a look before the next officers have to guess.</p>
+  </div>
+  <div class="page-head__actions">
+    <a class="btn btn--outline" href="{% url 'ratings_overview' organization.pk %}">All ratings</a>
+    <a class="btn btn--outline" href="{% url 'supplier_list' organization.pk %}">Back to suppliers</a>
+  </div>
+</header>
+
+{% if suppliers %}
+<div class="ledger-wrap">
+  <table class="ledger ledger--stack suppliers">
+    <thead><tr><th scope="col">Supplier</th><th scope="col">Contact</th><th scope="col">Cost notes</th></tr></thead>
+    <tbody>
+      {% for s in suppliers %}
+      <tr>
+        <td class="ledger__lead" data-label="Supplier"><a class="ledger__primary suppliers__link" href="{% url 'supplier_detail' organization.pk s.pk %}">{{ s.name }}</a></td>
+        <td data-label="Contact"><span class="suppliers__contact">{{ s.contact_info|truncatechars:70 }}</span></td>
+        <td data-label="Cost notes">{% if s.cost_notes %}<span class="suppliers__contact">{{ s.cost_notes|truncatechars:70 }}</span>{% else %}<span class="t-muted">None</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty">
+  <h2 class="empty__title">Every supplier has been rated.</h2>
+  <p class="empty__text">Nothing to chase. Each vendor in the directory has at least one rating.</p>
+</div>
+{% endif %}
+{% endblock %}

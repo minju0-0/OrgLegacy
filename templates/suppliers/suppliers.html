@@ -23,6 +23,11 @@
   {% endif %}
 </header>
 
+<p class="t-muted">
+  <a href="{% url 'ratings_overview' organization.pk %}">See all ratings</a> &middot;
+  <a href="{% url 'suppliers_unrated' organization.pk %}">Suppliers with no ratings</a>
+</p>
+
 {% if suppliers %}
 <div class="ledger-wrap">
   <table class="ledger ledger--stack suppliers">

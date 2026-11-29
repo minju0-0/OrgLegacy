@@ -1,0 +1,41 @@
+{% extends "shared/layout_app.html" %}
+{% load static %}
+{% block title %}All ratings | {{ organization.name }}{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/suppliers/suppliers.css' %}">{% endblock %}
+{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><a href="{% url 'supplier_list' organization.pk %}">Suppliers</a><span aria-hidden="true">/</span><strong>All ratings</strong>{% endblock %}
+
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1 class="page-head__title">All ratings</h1>
+    <p class="page-head__sub">{{ organization.name }}. Every rating, with the supplier it is about and the member who wrote it.</p>
+  </div>
+  <div class="page-head__actions">
+    <a class="btn btn--outline" href="{% url 'suppliers_unrated' organization.pk %}">Suppliers with no ratings</a>
+    <a class="btn btn--outline" href="{% url 'supplier_list' organization.pk %}">Back to suppliers</a>
+  </div>
+</header>
+
+{% if ratings %}
+<div class="ledger-wrap">
+  <table class="ledger ledger--stack suppliers">
+    <thead><tr><th scope="col">Supplier</th><th scope="col">Score</th><th scope="col">Rated by</th><th scope="col">Comment</th></tr></thead>
+    <tbody>
+      {% for r in ratings %}
+      <tr>
+        <td class="ledger__lead" data-label="Supplier"><a class="ledger__primary suppliers__link" href="{% url 'supplier_detail' organization.pk r.supplier.pk %}">{{ r.supplier.name }}</a></td>
+        <td data-label="Score"><span class="t-mono suppliers__score">{{ r.score }}</span> <span class="t-muted">/ 5</span></td>
+        <td data-label="Rated by">{{ r.rated_by.get_full_name|default:r.rated_by.username }}{% if r.rated_by_id == user.pk %} <span class="t-muted">(you)</span>{% endif %}</td>
+        <td data-label="Comment">{% if r.comment %}<span class="suppliers__contact">{{ r.comment|truncatechars:90 }}</span>{% else %}<span class="t-muted">No comment</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty">
+  <h2 class="empty__title">No ratings yet.</h2>
+  <p class="empty__text">Once members rate the suppliers, every rating will be listed here with who wrote it.</p>
+</div>
+{% endif %}
+{% endblock %}
