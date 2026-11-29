@@ -23,6 +23,9 @@
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     {% include "shared/ui/_field.html" with field=form.username help=False %}
     {% include "shared/ui/_field.html" with field=form.password password=True help=False %}
+    <div style="display:flex; justify-content:flex-end; margin-top:-0.5rem;">
+      <a href="{% url 'password_reset' %}" style="font-size:var(--text-sm);">Forgot password?</a>
+    </div>
     <button type="submit" class="btn btn--primary auth-sheet__submit">Sign in</button>
   </form>
 

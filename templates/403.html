@@ -1,0 +1,19 @@
+{% extends "shared/base.html" %}
+{% block title %}Access restricted | OrgLegacy{% endblock %}
+{% block body %}
+<main id="main" style="min-height:100dvh; display:grid; place-items:center; padding:var(--space-6);">
+  <section class="catalogue" style="max-width:34rem; width:100%;">
+    <span class="catalogue__punch" aria-hidden="true"></span>
+    <div class="catalogue__head">
+      <span class="stamp stamp--pending" style="margin-bottom:var(--space-3);">403</span>
+      <h1 class="catalogue__title">You can't do that here.</h1>
+    </div>
+    <div class="catalogue__body">
+      <p style="margin-bottom:var(--space-6);">Your current seat in this organization does not include permission for this action.</p>
+      <div class="btn-row">
+        <a href="{% url 'home' %}" class="btn btn--primary">Back to Home</a>
+      </div>
+    </div>
+  </section>
+</main>
+{% endblock %}
