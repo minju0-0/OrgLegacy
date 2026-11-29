@@ -66,7 +66,7 @@
       </div>
 
       <a class="topbar__user" href="{% url 'profile' %}" aria-label="Your profile"{% if current == 'profile' %} aria-current="page"{% endif %}>
-        <span class="avatar avatar--ink" aria-hidden="true">{{ user.first_name|default:user.username|slice:":1" }}{{ user.last_name|slice:":1" }}</span>
+        <span class="avatar avatar--ink" aria-hidden="true">{% if user.avatar_url %}<img class="avatar__img" src="{{ user.avatar_url }}" alt="">{% else %}{{ user.first_name|default:user.username|slice:":1" }}{{ user.last_name|slice:":1" }}{% endif %}</span>
         <span class="topbar__user-text">
           <span class="topbar__user-name">{% if user.first_name %}{{ user.get_full_name }}{% else %}{{ user.username }}{% endif %}</span>
           <span class="topbar__user-meta">@{{ user.username }}</span>

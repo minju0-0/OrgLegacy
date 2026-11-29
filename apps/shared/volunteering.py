@@ -21,6 +21,10 @@ def release_volunteer(user, organization, term):
     for event in upcoming:
         event.volunteers.remove(user)
         if event.created_by_id and event.created_by_id != user.pk:
-            notify([event.created_by], f"{who} left {organization.name} and is no longer a volunteer for {event.title}.",
-                   reverse("event_detail", args=[organization.pk, event.pk]))
+            notify(
+                [event.created_by],
+                f"{who} left {organization.name} and is no longer a volunteer for {event.title}.",
+                reverse("event_detail", args=[organization.pk, event.pk]),
+                org=organization.acronym or organization.name,
+            )
     return upcoming

@@ -7,6 +7,7 @@ organization-scoped page resolves the person's seat through `resolve_access` and
 Rules baked in here:
   * Not a member (or no such organization): 404. There is no public directory, so we never confirm it exists.
   * The A.Y. a page works on is the live one when the person has a seat in it, otherwise the latest A.Y. they served in.
+  * Live members can inspect earlier CLOSED A.Y.s in read-only mode via `?term=<id>`.
   * Only an ACTIVE A.Y. can be changed. PENDING_SIGNOFF is under review and CLOSED is the archive: both read-only.
   * A person with several seats in one A.Y. acts with the highest.
 """
@@ -36,8 +37,10 @@ LIVE = (Term.Status.ACTIVE, Term.Status.PENDING_SIGNOFF)
 class OrgAccess:
     organization: Organization
     term: Term
-    seat: Membership          # the person's highest seat in `term`
+    seat: Membership          # the person's highest seat in `term` (or live anchor when viewing archive)
     seats: list               # all of their seats in `term`
+    viewing_archive: bool = False
+    is_switched: bool = False
 
     @property
     def role(self):
@@ -53,8 +56,8 @@ class OrgAccess:
 
     @property
     def is_open(self):
-        """True only while the A.Y. is ACTIVE. Everything that writes requires this."""
-        return self.term.status == Term.Status.ACTIVE
+        """True only while viewing the live ACTIVE A.Y. Everything that writes requires this."""
+        return not self.viewing_archive and self.term.status == Term.Status.ACTIVE
 
     @property
     def is_executive(self):
@@ -69,7 +72,7 @@ class OrgAccess:
         return self.is_open and self.role in (EXECUTIVE, HEAD)
 
 
-def resolve_access(user, org_id):
+def resolve_access(user, org_id, term_id=None):
     """The person's OrgAccess for this organization, or None if they have no seat in it."""
     seats = list(Membership.objects.filter(user=user, organization_id=org_id)
                  .select_related("organization", "term", "committee"))
@@ -77,9 +80,43 @@ def resolve_access(user, org_id):
         return None
     live = [s for s in seats if s.term.status in LIVE]
     anchor = live[0] if live else max(seats, key=lambda s: (s.term.start_date, s.term_id))
-    in_term = [s for s in seats if s.term_id == anchor.term_id]
-    best = max(in_term, key=lambda s: RANK.get(s.role, -1))
-    return OrgAccess(organization=best.organization, term=best.term, seat=best, seats=in_term)
+
+    requested_term = None
+    is_switched = False
+    if term_id is not None and str(term_id).isdigit():
+        tid = int(term_id)
+        if tid != anchor.term_id:
+            if live:
+                requested_term = Term.objects.filter(
+                    pk=tid, organization_id=org_id, status=Term.Status.CLOSED
+                ).first()
+            else:
+                matched = [s for s in seats if s.term_id == tid]
+                if matched:
+                    requested_term = matched[0].term
+            if requested_term is not None:
+                is_switched = True
+
+    target_term = requested_term or anchor.term
+    in_term = [s for s in seats if s.term_id == target_term.pk]
+    if in_term:
+        best = max(in_term, key=lambda s: RANK.get(s.role, -1))
+        return OrgAccess(
+            organization=best.organization,
+            term=target_term,
+            seat=best,
+            seats=in_term,
+            viewing_archive=False,
+            is_switched=is_switched,
+        )
+    return OrgAccess(
+        organization=anchor.organization,
+        term=target_term,
+        seat=anchor,
+        seats=[anchor],
+        viewing_archive=True,
+        is_switched=is_switched,
+    )
 
 
 def current_term(organization):
@@ -90,17 +127,18 @@ def current_term(organization):
 def org_nav(access):
     """Context for the sidebar's organization group (templates/shared/shell/_sidebar.html)."""
     org = access.organization
-    return {"id": org.pk, "name": org.name, "label": org.acronym or org.name,
-            "can_issue_codes": access.role in (EXECUTIVE, HEAD), "is_executive": access.is_executive}
+    return {
+        "id": org.pk,
+        "name": org.name,
+        "label": org.acronym or org.name,
+        "can_issue_codes": access.role in (EXECUTIVE, HEAD),
+        "is_executive": access.is_executive,
+        "term_query": f"?term={access.term.pk}" if access.is_switched else "",
+    }
 
 
 class OrgRoleRequiredMixin:
-    """Put first in the bases of a View. Resolves `self.access` from the `org_id` URL argument.
-
-        class Roster(OrgRoleRequiredMixin, TemplateView): ...                       any member
-        class Add(OrgRoleRequiredMixin, View):
-            allowed_roles = (EXECUTIVE,); require_open_term = True; json = True      executives, ACTIVE A.Y. only
-    """
+    """Put first in the bases of a View. Resolves `self.access` from the `org_id` URL argument."""
     allowed_roles = None          # None = any member; otherwise a tuple of Membership.Role values
     require_open_term = False     # True for anything that writes
     json = False                  # True for endpoints called from script: answer JSON, not a redirect
@@ -111,7 +149,8 @@ class OrgRoleRequiredMixin:
             if self.json:
                 return fail("Log in again to continue.", 401)
             return redirect_to_login(request.get_full_path())
-        access = resolve_access(request.user, kwargs[self.org_kwarg])
+        term_param = None if self.require_open_term else request.GET.get("term")
+        access = resolve_access(request.user, kwargs[self.org_kwarg], term_id=term_param)
         if access is None:
             if self.json:
                 return fail("That organization could not be found.", 404)

@@ -61,7 +61,7 @@
       .catch(function (err) { el.disabled = false; if (window.olToast) window.olToast(err.message, 'error'); });
   });
 
-  if (OL.search && !document.querySelector('[data-home][data-preview]')) {
+  if (OL.search) {
     OL.search.connect(function (query) {
       return fetch('/search/?q=' + encodeURIComponent(query), {
         credentials: 'same-origin',

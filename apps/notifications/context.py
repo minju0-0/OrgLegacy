@@ -15,7 +15,7 @@ def format_notification(n):
     return {
         "id": n.pk,
         "text": n.message,
-        "org": "",
+        "org": n.organization_name,
         "ago": _ago(n.created_at),
         "unread": not n.read,
         "url": reverse("notifications_go", args=[n.pk]),
