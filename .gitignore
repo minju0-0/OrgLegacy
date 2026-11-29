@@ -7,3 +7,4 @@ venv/
 .impeccable/hook.cache.json
 docs
 inspo
+.impeccable
