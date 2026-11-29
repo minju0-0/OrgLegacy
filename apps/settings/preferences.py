@@ -45,3 +45,22 @@ def groups(saved=None):
             items.append(item)
         out.append({"label": g["label"], "items": items})
     return out
+
+
+DEFAULTS = {
+    item["key"]: {"in_app": item["in_app"], "email": item["email"]}
+    for group in CATALOG
+    for item in group["items"]
+}
+
+
+def pref_enabled(user, key, channel):
+    """Return whether `user` accepts `channel` ('in_app' | 'email') for preference `key`."""
+    defaults = DEFAULTS.get(key)
+    if not defaults or defaults.get(channel) is None:
+        return True if channel == "in_app" else False
+    saved = getattr(user, "notification_prefs", None) or {}
+    entry = saved.get(key) or {}
+    if channel in entry:
+        return bool(entry[channel])
+    return bool(defaults[channel])

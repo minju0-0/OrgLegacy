@@ -182,6 +182,29 @@ document.addEventListener('DOMContentLoaded', () => {
         OL.register('account:export', function () {
             return OL.post('/settings/export/', {});
         });
+        OL.register('security:sign-out-session', function (el, d) {
+            return OL.post('/settings/sessions/' + encodeURIComponent(d.id) + '/sign-out/', {}).then(function () {
+                var row = el.closest('.session');
+                if (row) row.remove();
+                var list = document.querySelectorAll('.session-list .session');
+                var allBtn = document.querySelector('[data-action="security:sign-out-all"]');
+                if (allBtn && list.length <= 1) allBtn.hidden = true;
+                if (window.olToast) window.olToast('Signed out of that device.', 'success');
+            }).catch(function (err) {
+                if (window.olToast) window.olToast(err.message, 'error');
+            });
+        });
+        OL.register('security:sign-out-all', function (el) {
+            return OL.post('/settings/sessions/sign-out-all/', {}).then(function () {
+                document.querySelectorAll('.session-list .session').forEach(function (row) {
+                    if (!row.querySelector('.stamp')) row.remove();
+                });
+                el.hidden = true;
+                if (window.olToast) window.olToast('Signed out of all other devices.', 'success');
+            }).catch(function (err) {
+                if (window.olToast) window.olToast(err.message, 'error');
+            });
+        });
     }
 
     /* ---- Notification preferences ---- */

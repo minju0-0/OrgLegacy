@@ -10,6 +10,15 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var OL = window.OL;
 
+  function setAvatarImg(el, url) {
+    if (!el || !url) return;
+    var img = document.createElement('img');
+    img.className = 'avatar__img';
+    img.src = url;
+    img.alt = '';
+    el.replaceChildren(img);
+  }
+
   if (OL) {
     OL.register('profile:avatar-save', function (el, d) {
       var fd = new FormData();
@@ -22,10 +31,8 @@
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) throw new Error(j.error || 'Could not save your photo.');
-          var headAvatar = document.querySelector('.profile-head .avatar');
-          if (headAvatar && j.avatar_url) {
-            headAvatar.innerHTML = '<img class="avatar__img" src="' + j.avatar_url + '" alt="">';
-          }
+          setAvatarImg(document.querySelector('.profile-head .avatar'), j.avatar_url);
+          setAvatarImg(document.querySelector('.topbar__user .avatar'), j.avatar_url);
           if (window.olToast) window.olToast('Your photo was updated.', 'success');
           return j;
         });
@@ -38,6 +45,12 @@
         var initials = preview ? (preview.getAttribute('data-initials') || '') : '';
         var headAvatar = document.querySelector('.profile-head .avatar');
         if (headAvatar) headAvatar.textContent = initials;
+        var topAvatar = document.querySelector('.topbar__user .avatar');
+        if (topAvatar) topAvatar.textContent = initials;
+        if (preview) {
+          preview.textContent = initials;
+          preview.setAttribute('data-reset-initials', '1');
+        }
         if (window.olToast) window.olToast('Your photo was removed.', 'success');
         return j;
       });
@@ -109,14 +122,20 @@
     if (!file) return;
     save.disabled = true;
     var kept = OL.run('profile:avatar-save', save, { file: file }, function (res) {
-      if (res && res.avatar_url) original = '<img class="avatar__img" src="' + res.avatar_url + '" alt="">';
+      if (res && res.avatar_url) {
+        setAvatarImg(preview, res.avatar_url);
+        original = preview.innerHTML;
+      }
       window.olDialog.close(dlg);
     }, function (m) { say(m, 'error'); save.disabled = false; });
     if (!kept) save.disabled = false;
   });
   var rm = $('[data-avatar-remove]', root);
   if (rm) rm.addEventListener('click', function () {
-    OL.run('profile:avatar-remove', rm, {}, function () { window.olDialog.close(dlg); }, function (m) { say(m, 'error'); });
+    OL.run('profile:avatar-remove', rm, {}, function () {
+      original = preview.getAttribute('data-initials') || '';
+      window.olDialog.close(dlg);
+    }, function (m) { say(m, 'error'); });
   });
   dlg.addEventListener('close', reset);
 })();

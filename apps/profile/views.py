@@ -1,6 +1,5 @@
 import base64
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
@@ -17,12 +16,19 @@ MAX_AVATAR_BYTES = 2 * 1024 * 1024
 ALLOWED_AVATAR_TYPES = ("image/jpeg", "image/png", "image/webp")
 
 
+def _valid_image_magic(content_type, raw):
+    if content_type == "image/jpeg":
+        return raw.startswith(b"\xff\xd8\xff")
+    if content_type == "image/png":
+        return raw.startswith(b"\x89PNG\r\n\x1a\n")
+    if content_type == "image/webp":
+        return len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    return False
+
+
 @login_required
 def profile_view(request):
-    """Context contract: see docs/PROFILE_SETTINGS.md.
-
-    Real today: user_form, organizations (one dict per seat), profile_stats, avatar_url.
-    """
+    """Profile screen: personal details, shelf of seats, contribution counts, and memberships ledger."""
     if request.method == "POST":
         user_form = UserDetailsForm(request.POST, instance=request.user)
         if user_form.is_valid():
@@ -43,6 +49,7 @@ def profile_view(request):
         profile_stats = [
             {"label": "Events planned", "value": events_count},
             {"label": "Event logs", "value": logs_count},
+            {"label": "Suppliers rated", "value": ratings_count},
             {"label": "Handover notes", "value": notes_count},
         ]
 
@@ -50,18 +57,10 @@ def profile_view(request):
         "user_form": user_form,
         "organizations": seats,
         "profile_stats": profile_stats,
-        "avatar_url": request.session.get("avatar_url"),
+        "avatar_url": request.user.avatar_url or None,
+        "seat_count": len(seats),
+        "organization_count": len({s["id"] for s in seats}),
     }
-
-    if settings.DEBUG and request.GET.get("preview"):               # design preview, delete with preview.py
-        from .preview import PreviewDetailsForm, preview_context
-        context.update(preview_context(request.GET["preview"]))
-        if context.pop("use_preview_form", False):
-            context["user_form"] = PreviewDetailsForm(instance=request.user)
-        seats = context["organizations"]
-
-    context["seat_count"] = len(seats)
-    context["organization_count"] = len({s["name"] for s in seats})
     return render(request, "profile/profile.html", context)
 
 
@@ -76,9 +75,13 @@ def avatar_save_view(request):
         return fail("Use a JPG, PNG or WebP photo.")
     if f.size > MAX_AVATAR_BYTES:
         return fail("The limit is 2 MB.")
-    encoded = base64.b64encode(f.read()).decode("ascii")
+    raw = f.read()
+    if not _valid_image_magic(f.content_type, raw):
+        return fail("That file does not look like a valid JPG, PNG or WebP image.")
+    encoded = base64.b64encode(raw).decode("ascii")
     data_url = f"data:{f.content_type};base64,{encoded}"
-    request.session["avatar_url"] = data_url
+    request.user.avatar_url = data_url
+    request.user.save(update_fields=["avatar_url"])
     return JsonResponse({"avatar_url": data_url})
 
 
@@ -86,5 +89,7 @@ def avatar_save_view(request):
 @json_login_required
 def avatar_remove_view(request):
     """Hook profile:avatar-remove."""
-    request.session.pop("avatar_url", None)
+    if request.user.avatar_url:
+        request.user.avatar_url = ""
+        request.user.save(update_fields=["avatar_url"])
     return JsonResponse({"removed": True})

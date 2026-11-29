@@ -41,7 +41,7 @@
 .stats__list dt { font: var(--weight-semi) var(--text-xs)/1.2 var(--font-mono); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--text-muted); }
 .stats__list dd { margin: var(--space-1) 0 0; font: var(--weight-semi) var(--text-3xl)/1 var(--font-serif); font-variant-numeric: tabular-nums lining-nums; color: var(--text-strong); }
 .stats__list > div + div { padding-top: var(--space-5); border-top: var(--ledger-dotted); }
-@media (max-width: 1099px) { .stats__list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); } .stats__list > div + div { padding-top: 0; border-top: 0; } .stats__list dd { font-size: var(--text-2xl); } }
+@media (max-width: 1099px) { .stats__list { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--space-4); } .stats__list > div + div { padding-top: 0; border-top: 0; } .stats__list dd { font-size: var(--text-2xl); } }
 
 /* ---- Details + memberships ---- */
 .profile-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); align-items: start; }

@@ -10,10 +10,8 @@
   SETTINGS SCREEN. Context contract (full reference in docs/PROFILE_SETTINGS.md):
     password_form, delete_form   REAL TODAY.
     notification_groups          the catalog of notifications with default switches (apps/settings/preferences.py).
-    sessions                     optional list of {id, device, kind, place, last_active, current}. Shows "Where you're signed in".
-    two_factor                   optional dict {enabled}. Shows "Two-step sign-in".
-  Hooks: settings:save-notifications, account:export, security:sign-out-session, security:sign-out-all,
-         security:two-step-setup, security:two-step-disable.
+    sessions                     active browser sessions ({id, device, kind, place, last_active, current}).
+  Hooks: settings:save-notifications, account:export, security:sign-out-session, security:sign-out-all.
 {% endcomment %}
 <header class="page-head">
   <div>
@@ -22,7 +20,7 @@
   </div>
 </header>
 
-<div data-tabs{% if preview %} data-preview="{{ preview }}"{% endif %}>
+<div data-tabs>
   <div class="tabs" role="tablist" aria-label="Settings sections">
     <button type="button" class="tab" role="tab" id="tab-account" aria-controls="panel-account" aria-selected="true" data-tab="account">Account</button>
     <button type="button" class="tab" role="tab" id="tab-security" aria-controls="panel-security" aria-selected="false" tabindex="-1" data-tab="security">Security</button>
@@ -92,8 +90,8 @@
   </section>
 </div>
 </section>
-    <section class="tabpanel" role="tabpanel" id="panel-security" aria-labelledby="tab-security" tabindex="0" hidden>{% comment %}Security tab. Real today: change password. Optional: sessions, two_factor.
-  Hooks: security:sign-out-session ({id}), security:sign-out-all, security:two-step-setup, security:two-step-disable.{% endcomment %}
+    <section class="tabpanel" role="tabpanel" id="panel-security" aria-labelledby="tab-security" tabindex="0" hidden>{% comment %}Security tab: change password and manage active sessions.
+  Hooks: security:sign-out-session ({id}), security:sign-out-all.{% endcomment %}
 <div class="pwd-layout">
  <div class="catalogue">
    <span class="catalogue__punch" aria-hidden="true"></span>
@@ -149,9 +147,8 @@
  {% endif %}
 </div>
 
-{% if sessions or two_factor %}
+{% if sessions %}
 <div class="security-extras">
-  {% if sessions %}
   <section class="catalogue sessions" aria-labelledby="sessions-title">
     <span class="catalogue__punch" aria-hidden="true"></span>
     <div class="catalogue__head catalogue__head--row">
@@ -176,22 +173,6 @@
       </ul>
     </div>
   </section>
-  {% endif %}
-
-  {% if two_factor %}
-  <section class="catalogue" aria-labelledby="twostep-title">
-    <span class="catalogue__punch" aria-hidden="true"></span>
-    <div class="catalogue__head">
-      <h2 class="catalogue__title" id="twostep-title">Two-step sign-in</h2>
-      <p class="catalogue__sub">A second check when you sign in.</p>
-    </div>
-    <div class="catalogue__body">
-      <p class="twostep__state"><span class="chip {% if two_factor.enabled %}chip--exec{% else %}chip--outline{% endif %}">{% if two_factor.enabled %}On{% else %}Off{% endif %}</span></p>
-      <p class="t-muted">{% if two_factor.enabled %}You enter a code from your authenticator app each time you sign in.{% else %}Add a code from an authenticator app, so a password alone is not enough.{% endif %}</p>
-      <p class="twostep__act">{% if two_factor.enabled %}<button type="button" class="btn btn--outline" data-action="security:two-step-disable">Turn off</button>{% else %}<button type="button" class="btn btn--primary" data-action="security:two-step-setup">{% include "shared/ui/_icon.html" with name="shield" class="icon--sm" %}Set up</button>{% endif %}</p>
-    </div>
-  </section>
-  {% endif %}
 </div>
 {% endif %}
 </section>

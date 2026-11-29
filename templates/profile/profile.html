@@ -18,7 +18,7 @@
     avatar_url         optional string. Shows the photo instead of initials.
   Hooks: profile:avatar-save, profile:avatar-remove, org:open.
 {% endcomment %}
-<div class="profile" data-profile{% if preview %} data-preview="{{ preview }}"{% endif %}>
+<div class="profile" data-profile>
   <section class="card profile-head" aria-label="Your profile">
   <button type="button" class="avatar-btn" data-dialog-open="avatar-modal" aria-label="Change your photo">
     <span class="avatar avatar--xl avatar--oxblood" aria-hidden="true">{% if avatar_url %}<img class="avatar__img" src="{{ avatar_url }}" alt="">{% else %}{{ user.first_name|default:user.username|slice:":1" }}{{ user.last_name|slice:":1" }}{% endif %}</span>
