@@ -122,3 +122,51 @@ class ArchiveTests(TestCase):
         self.assertEqual(srch.status_code, 200)
         groups = srch.json()
         self.assertTrue(any(g["label"] == "Events" for g in groups))
+
+        # Browsing the Archive by ?term= without a search query shows that A.Y.'s entries
+        browse = self.client.get(reverse("archive_search", args=[self.org.pk]), {"term": str(self.event.term_id)})
+        self.assertEqual(browse.status_code, 200)
+        self.assertContains(browse, "General Assembly")
+        self.assertContains(browse, "Always book the auditorium")
+
+    def test_live_member_can_switch_to_closed_term_even_without_prior_seat(self):
+        from datetime import date
+        from apps.accounts.models import Membership, Term
+
+        closed_term = self.event.term
+        closed_term.status = Term.Status.CLOSED
+        closed_term.save(update_fields=["status"])
+
+        new_member = make_user("newbie")
+        active_term = Term.objects.create(
+            organization=self.org,
+            label="A.Y. 2027-2028",
+            start_date=date(2027, 6, 1),
+            end_date=date(2028, 5, 31),
+            status=Term.Status.ACTIVE,
+        )
+        Membership.objects.create(
+            user=new_member,
+            organization=self.org,
+            term=active_term,
+            role=Membership.Role.MEMBER,
+        )
+        self.client.force_login(new_member)
+
+        # Switching via ?term=<closed_id> opens the org, events, notes, and archive read-only
+        org_url = f"{reverse('organization_detail', args=[self.org.pk])}?term={closed_term.pk}"
+        r_org = self.client.get(org_url)
+        self.assertEqual(r_org.status_code, 200)
+        self.assertTrue(r_org.context["access"].viewing_archive)
+        self.assertFalse(r_org.context["access"].is_open)
+
+        ev_detail = f"{reverse('event_detail', args=[self.org.pk, self.event.pk])}?term={closed_term.pk}"
+        self.assertEqual(self.client.get(ev_detail).status_code, 200)
+
+        note_detail = f"{reverse('handover_detail', args=[self.org.pk, self.note.pk])}?term={closed_term.pk}"
+        self.assertEqual(self.client.get(note_detail).status_code, 200)
+
+        arch = f"{reverse('archive_search', args=[self.org.pk])}?term={closed_term.pk}"
+        r_arch = self.client.get(arch)
+        self.assertEqual(r_arch.status_code, 200)
+        self.assertContains(r_arch, "General Assembly")

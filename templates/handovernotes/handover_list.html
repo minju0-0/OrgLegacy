@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Handover Notes | {{ organization.name }}{% endblock %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/handovernotes/handovernotes.css' %}">{% endblock %}
-{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><strong>Handover notes</strong>{% endblock %}
+{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}{{ org_nav.term_query }}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><strong>Handover notes</strong>{% endblock %}
 {% block extra_js %}<script src="{% static 'js/handovernotes/handovernotes.js' %}" defer></script>{% endblock %}
 
 {% block content %}
@@ -44,7 +44,7 @@
       {% for n in notes %}
       <tr>
         <td class="ledger__lead" data-label="Note">
-          <a class="ledger__primary handovers__link" href="{% url 'handover_detail' organization.pk n.pk %}">
+          <a class="ledger__primary handovers__link" href="{% url 'handover_detail' organization.pk n.pk %}{{ org_nav.term_query }}">
             {{ n.content|truncatewords:22 }}
           </a>
         </td>

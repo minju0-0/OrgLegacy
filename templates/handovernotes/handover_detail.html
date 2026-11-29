@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Handover Note | {{ organization.name }}{% endblock %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/handovernotes/handovernotes.css' %}">{% endblock %}
-{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><a href="{% url 'handover_list' organization.pk %}">Handover notes</a><span aria-hidden="true">/</span><strong>Note</strong>{% endblock %}
+{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}{{ org_nav.term_query }}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><a href="{% url 'handover_list' organization.pk %}{{ org_nav.term_query }}">Handover notes</a><span aria-hidden="true">/</span><strong>Note</strong>{% endblock %}
 {% block extra_js %}<script src="{% static 'js/handovernotes/handovernotes.js' %}" defer></script>{% endblock %}
 
 {% block content %}

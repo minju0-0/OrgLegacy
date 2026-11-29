@@ -1,12 +1,12 @@
 """Collective Executive Sign-Off & Term Succession (Phase 6).
 
 Protocol:
-1. Preparation: Outgoing officers submit Handover Notes and set up Next A.Y. Plan.
+1. Preparation: Outgoing officers submit Handover Notes and set up Next A.Y. Plan (including incoming Executive nominees).
 2. Initiation: An Executive opens sign-off, setting Term.status = PENDING_SIGNOFF.
-3. Consensus: Every active Executive reviews transition records and casts a vote (APPROVED or CHANGES_REQUESTED).
+3. Consensus: Every active Executive reviews transition records and nominee slate and casts a vote (APPROVED or CHANGES_REQUESTED).
 4. If CHANGES_REQUESTED: Term reverts to ACTIVE, prior votes clear, and officers are notified to revise.
 5. Unanimous APPROVAL: The current term is CLOSED, the planned Term is activated as the new ACTIVE term,
-   and executive leadership rolls over smoothly.
+   and the nominated incoming Executives receive EXECUTIVE seats in the new term.
 """
 from django.contrib import messages
 from django.db import transaction
@@ -49,7 +49,7 @@ class SignOffOverview(OrgRoleRequiredMixin, TemplateView):
         term = access.term
         org = access.organization
 
-        plan = TermPlan.objects.filter(term=term).first()
+        plan = TermPlan.objects.filter(term=term).prefetch_related("nominees").first()
         notes_count = HandoverNote.objects.filter(term=term).count()
         notes_org = HandoverNote.objects.filter(
             term=term, scope=HandoverNote.Scope.ORGANIZATION
@@ -64,6 +64,16 @@ class SignOffOverview(OrgRoleRequiredMixin, TemplateView):
             .order_by("created_at")
         )
         active_exec_users = [m.user for m in exec_memberships]
+
+        nominees = []
+        if plan:
+            active_member_ids = set(
+                Membership.objects.filter(organization=org, term=term).values_list("user_id", flat=True)
+            )
+            nominees = [
+                u for u in plan.nominees.order_by("first_name", "last_name", "username")
+                if u.pk in active_member_ids
+            ] or active_exec_users
 
         sign_offs = {
             s.executive_id: s
@@ -86,11 +96,12 @@ class SignOffOverview(OrgRoleRequiredMixin, TemplateView):
 
         my_vote = sign_offs.get(self.request.user.pk)
         can_initiate = (
-            access.is_executive
+            access.is_open
+            and access.is_executive
             and term.status == Term.Status.ACTIVE
             and plan is not None
         )
-        can_vote = access.is_executive and term.status == Term.Status.PENDING_SIGNOFF
+        can_vote = not access.viewing_archive and access.is_executive and term.status == Term.Status.PENDING_SIGNOFF
 
         approved_count = sum(1 for e in exec_status_list if e["decision"] == "APPROVED")
         total_execs = len(exec_status_list)
@@ -99,6 +110,7 @@ class SignOffOverview(OrgRoleRequiredMixin, TemplateView):
             base_context(
                 access,
                 plan=plan,
+                nominees=nominees,
                 notes_count=notes_count,
                 notes_org=notes_org,
                 notes_comm=notes_comm,
@@ -139,13 +151,15 @@ class SignOffInitiate(OrgRoleRequiredMixin, View):
             m.user
             for m in Membership.objects.filter(
                 organization=org, term=term, role=EXECUTIVE
-            ).exclude(user=request.user)
+            ).exclude(user=request.user).select_related("user")
         ]
         who = request.user.get_full_name() or request.user.username
         notify(
             others,
             f"{who} opened the executive sign-off for {org.name}. Please review transition notes and vote.",
             reverse("signoff_page", args=[org.pk]),
+            org=org.acronym or org.name,
+            pref_key="approval_requested",
         )
         messages.success(
             request,
@@ -161,8 +175,9 @@ class SignOffVote(OrgRoleRequiredMixin, View):
         access = self.access
         term = access.term
         org = access.organization
+        org_short = org.acronym or org.name
 
-        if term.status != Term.Status.PENDING_SIGNOFF:
+        if access.viewing_archive or term.status != Term.Status.PENDING_SIGNOFF:
             messages.error(request, "This A.Y. is not currently awaiting sign-off votes.")
             return redirect(reverse("signoff_page", args=[org.pk]))
 
@@ -184,23 +199,23 @@ class SignOffVote(OrgRoleRequiredMixin, View):
                     executive=request.user,
                     defaults={"decision": decision, "feedback": feedback},
                 )
-                # Revert term to ACTIVE so outgoing team can revise notes
                 term.status = Term.Status.ACTIVE
                 term.save(update_fields=["status"])
-                # Clear all approvals
                 TermSignOff.objects.filter(term=term).delete()
 
             others = [
                 m.user
                 for m in Membership.objects.filter(
                     organization=org, term=term, role=EXECUTIVE
-                ).exclude(user=request.user)
+                ).exclude(user=request.user).select_related("user")
             ]
             who = request.user.get_full_name() or request.user.username
             notify(
                 others,
                 f"{who} requested changes on {org.name}'s transition: {feedback}",
                 reverse("signoff_page", args=[org.pk]),
+                org=org_short,
+                pref_key="approval_requested",
             )
             messages.info(
                 request,
@@ -210,32 +225,41 @@ class SignOffVote(OrgRoleRequiredMixin, View):
 
         # Decision is APPROVED
         with transaction.atomic():
-            Term.objects.select_for_update().get(pk=term.pk)
+            locked_term = Term.objects.select_for_update().get(pk=term.pk)
+            if locked_term.status != Term.Status.PENDING_SIGNOFF:
+                messages.info(request, "This A.Y. is no longer awaiting sign-off.")
+                return redirect(reverse("signoff_page", args=[org.pk]))
+
             TermSignOff.objects.update_or_create(
-                term=term,
+                term=locked_term,
                 executive=request.user,
                 defaults={"decision": decision, "feedback": feedback},
             )
 
             active_exec_ids = set(
-                Membership.objects.filter(organization=org, term=term, role=EXECUTIVE).values_list(
+                Membership.objects.filter(organization=org, term=locked_term, role=EXECUTIVE).values_list(
                     "user_id", flat=True
                 )
             )
             approved_ids = set(
                 TermSignOff.objects.filter(
-                    term=term, decision=TermSignOff.Decision.APPROVED
+                    term=locked_term, decision=TermSignOff.Decision.APPROVED
                 ).values_list("executive_id", flat=True)
             )
 
-            if active_exec_ids.issubset(approved_ids):
-                # Unanimous consensus reached!
-                # 1. Close current term
-                term.status = Term.Status.CLOSED
-                term.save(update_fields=["status"])
+            if active_exec_ids and active_exec_ids.issubset(approved_ids):
+                locked_term.status = Term.Status.CLOSED
+                locked_term.save(update_fields=["status"])
 
-                # 2. Activate next term from TermPlan
-                plan = TermPlan.objects.get(term=term)
+                plan = TermPlan.objects.prefetch_related("nominees").get(term=locked_term)
+                active_member_ids = set(
+                    Membership.objects.filter(organization=org, term=locked_term).values_list("user_id", flat=True)
+                )
+                nominee_users = [u for u in plan.nominees.all() if u.pk in active_member_ids]
+                incoming_execs = nominee_users if nominee_users else list(
+                    m.user for m in Membership.objects.filter(organization=org, term=locked_term, role=EXECUTIVE).select_related("user")
+                )
+
                 new_term = Term.objects.create(
                     organization=org,
                     label=plan.label,
@@ -244,36 +268,41 @@ class SignOffVote(OrgRoleRequiredMixin, View):
                     status=Term.Status.ACTIVE,
                 )
 
-                # 3. Create initial leadership for the new term
-                for exec_id in active_exec_ids:
+                seen_exec_ids = set()
+                for exec_user in incoming_execs:
+                    if exec_user.pk in seen_exec_ids:
+                        continue
+                    seen_exec_ids.add(exec_user.pk)
                     Membership.objects.create(
-                        user_id=exec_id,
+                        user=exec_user,
                         organization=org,
                         term=new_term,
                         role=Membership.Role.EXECUTIVE,
                         valid_from=new_term.start_date,
                         valid_until=new_term.end_date,
-                        appointment_note=f"Rolled over from {term.label} handover approval",
+                        appointment_note=f"Appointed in {locked_term.label} handover approval",
                     )
 
-                # 4. Remove the plan since it has now become the active term
                 plan.delete()
 
-                # 5. Broadcast to all members
-                all_members = list({
+                all_members = {
                     m.user_id: m.user
                     for m in Membership.objects.filter(
-                        organization=org, term=term
+                        organization=org, term=locked_term
                     ).select_related("user")
-                }.values())
+                }
+                for exec_user in incoming_execs:
+                    all_members.setdefault(exec_user.pk, exec_user)
                 notify(
-                    all_members,
+                    list(all_members.values()),
                     f"Transition complete for {org.name}! {new_term.label} is now active.",
                     reverse("organization_detail", args=[org.pk]),
+                    org=org_short,
+                    pref_key="approval_result",
                 )
                 messages.success(
                     request,
-                    f"Consensus achieved! {term.label} is officially closed and {new_term.label} is now live.",
+                    f"Consensus achieved! {locked_term.label} is officially closed and {new_term.label} is now live.",
                 )
                 return redirect(reverse("organization_detail", args=[org.pk]))
 
@@ -292,7 +321,7 @@ class SignOffCancel(OrgRoleRequiredMixin, View):
         term = access.term
         org = access.organization
 
-        if term.status == Term.Status.PENDING_SIGNOFF:
+        if not access.viewing_archive and term.status == Term.Status.PENDING_SIGNOFF:
             with transaction.atomic():
                 term.status = Term.Status.ACTIVE
                 term.save(update_fields=["status"])

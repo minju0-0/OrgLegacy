@@ -37,7 +37,7 @@ def term_events(access):
 def readable_events(access, user):
     """Events this member can open: current A.Y. plus closed archive A.Y.s for live members, or served A.Y.s for alumni."""
     qs = Event.objects.filter(organization=access.organization).select_related("committee", "created_by", "term")
-    if access.term.status in LIVE:
+    if access.term.status in LIVE or access.viewing_archive:
         return qs.filter(Q(term=access.term) | Q(term__status=Term.Status.CLOSED))
     served = Membership.objects.filter(user=user, organization=access.organization).values("term_id")
     return qs.filter(term_id__in=served)
@@ -72,8 +72,12 @@ def list_context(access):
 def tell_new_volunteers(event, access, actor, before):
     """Volunteers added by this save, other than the person who saved it, are told they were picked."""
     added = [u for u in event.volunteers.all() if u.pk not in before and u.pk != actor.pk]
-    notify(added, f"You were added as a volunteer for {event.title}.",
-           reverse("event_detail", args=[access.organization.pk, event.pk]))
+    notify(
+        added,
+        f"You were added as a volunteer for {event.title}.",
+        reverse("event_detail", args=[access.organization.pk, event.pk]),
+        org=access.organization.acronym or access.organization.name,
+    )
 
 
 class EventList(OrgRoleRequiredMixin, TemplateView):

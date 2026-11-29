@@ -7,3 +7,11 @@
 .page-head + .alert { margin-bottom: var(--space-6); align-items: center; }
 .page-head + .alert p { margin: 0; }
 .btn--danger-quiet { color: var(--danger-fg); }
+
+.nominees { border: 0; margin: 0; padding: 0; min-width: 0; }
+.nominees__list { display: grid; gap: 0; max-height: 14rem; overflow-y: auto; border: 1px solid var(--border-hairline); border-radius: var(--radius-md); background: var(--surface-card); }
+.nominees__item { display: flex; align-items: center; gap: var(--space-3); min-height: var(--tap, 2.75rem); padding: var(--space-2) var(--space-4); cursor: pointer; }
+.nominees__item + .nominees__item { border-top: var(--ledger-dotted); }
+.nominees__item input { flex: none; width: 1.125rem; height: 1.125rem; }
+@media (hover: hover) and (pointer: fine) { .nominees__item:hover { background: var(--kraft-50); } }
+.nominee-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

@@ -49,14 +49,18 @@
   </form>
 </section>
 
-{% if q %}
+{% if has_filter %}
 <section class="archive-results" aria-labelledby="results-title">
   <div class="section-title">
     <h2 id="results-title">
-      {% if total_results == 0 %}
-      No records matching &ldquo;{{ q }}&rdquo;
+      {% if q %}
+        {% if total_results == 0 %}
+        No records matching &ldquo;{{ q }}&rdquo;
+        {% else %}
+        {{ total_results }} record{{ total_results|pluralize }} matching &ldquo;{{ q }}&rdquo;
+        {% endif %}
       {% else %}
-      {{ total_results }} record{{ total_results|pluralize }} matching &ldquo;{{ q }}&rdquo;
+        {{ total_results }} archived record{{ total_results|pluralize }}
       {% endif %}
     </h2>
     {% if selected_term %}

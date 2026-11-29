@@ -122,3 +122,42 @@ class SignOffTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         self.term.refresh_from_db()
         self.assertEqual(self.term.status, Term.Status.ACTIVE)
+
+    def test_nominee_slate_promotes_nominated_incoming_executives(self):
+        incoming = make_user("incoming_exec")
+        add_seat(incoming, self.org, self.term, role=Membership.Role.MEMBER)
+        self.plan.nominees.set([incoming])
+
+        self.term.status = Term.Status.PENDING_SIGNOFF
+        self.term.save()
+
+        self.client.force_login(self.exec1)
+        self.client.post(reverse("signoff_vote", args=[self.org.pk]), {"decision": TermSignOff.Decision.APPROVED})
+        self.client.force_login(self.exec2)
+        self.client.post(reverse("signoff_vote", args=[self.org.pk]), {"decision": TermSignOff.Decision.APPROVED})
+
+        new_term = Term.objects.get(organization=self.org, status=Term.Status.ACTIVE)
+        exec_ids = set(
+            Membership.objects.filter(term=new_term, role=Membership.Role.EXECUTIVE).values_list("user_id", flat=True)
+        )
+        self.assertEqual(exec_ids, {incoming.pk})
+
+    def test_rollover_ignores_nominee_who_left_before_signoff(self):
+        departed = make_user("departed_nominee")
+        kept = make_user("kept_nominee")
+        add_seat(kept, self.org, self.term, role=Membership.Role.MEMBER)
+        self.plan.nominees.set([departed, kept])
+
+        self.term.status = Term.Status.PENDING_SIGNOFF
+        self.term.save()
+
+        self.client.force_login(self.exec1)
+        self.client.post(reverse("signoff_vote", args=[self.org.pk]), {"decision": TermSignOff.Decision.APPROVED})
+        self.client.force_login(self.exec2)
+        self.client.post(reverse("signoff_vote", args=[self.org.pk]), {"decision": TermSignOff.Decision.APPROVED})
+
+        new_term = Term.objects.get(organization=self.org, status=Term.Status.ACTIVE)
+        exec_ids = set(
+            Membership.objects.filter(term=new_term, role=Membership.Role.EXECUTIVE).values_list("user_id", flat=True)
+        )
+        self.assertEqual(exec_ids, {kept.pk})

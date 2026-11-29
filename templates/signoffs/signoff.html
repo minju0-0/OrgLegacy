@@ -64,6 +64,18 @@
             {% endif %}
           </dd>
         </div>
+        {% if plan %}
+        <div>
+          <dt>Incoming Executives</dt>
+          <dd>
+            {% if nominees %}
+            <ul class="nominee-chips" role="list">{% for u in nominees %}<li><span class="chip chip--exec">{{ u.get_full_name|default:u.username }}</span></li>{% endfor %}</ul>
+            {% else %}
+            <span class="t-muted">None selected</span>
+            {% endif %}
+          </dd>
+        </div>
+        {% endif %}
         <div>
           <dt>Handover notes</dt>
           <dd class="signoff-row">

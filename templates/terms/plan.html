@@ -6,13 +6,13 @@
 
 {% block content %}
 {% comment %}
-  NEXT A.Y. (Executives). Context: plan (TermPlan or None), form (PlanForm), can_plan (ACTIVE A.Y.).
-  This only records the next A.Y.'s name and dates. Closing this A.Y. and handing over is a later step (sign-off).
+  NEXT A.Y. (Executives). Context: plan (TermPlan or None), nominees, form (PlanForm), can_plan (ACTIVE A.Y.).
+  Records the next A.Y.'s name, dates, and incoming Executive nominee slate. Closing this A.Y. happens in sign-off.
 {% endcomment %}
 <header class="page-head">
   <div>
     <h1 class="page-head__title">Next A.Y.</h1>
-    <p class="page-head__sub">{{ organization.name }}, <span class="t-mono">{{ ay }}</span>. Set up the A.Y. that follows while this one is still running.</p>
+    <p class="page-head__sub">{{ organization.name }}, <span class="t-mono">{{ ay }}</span>. Set up the A.Y. that follows and nominate its incoming Executives while this one is still running.</p>
   </div>
   {% if plan and can_plan %}
   <div class="page-head__actions"><button type="button" class="btn btn--outline btn--danger-quiet" data-dialog-open="plan-clear-modal">Clear plan</button></div>
@@ -20,7 +20,7 @@
 </header>
 
 {% if not can_plan %}
-<div class="alert alert--info" role="status">{% include "shared/ui/_icon.html" with name="lock" %}<p>This A.Y. is awaiting approval, so the plan is locked with it.</p></div>
+<div class="alert alert--info" role="status">{% include "shared/ui/_icon.html" with name="lock" %}<p>{% if term.status == 'PENDING_SIGNOFF' %}This A.Y. is awaiting approval, so the plan is locked with it.{% else %}This A.Y. is closed, so the plan cannot be changed.{% endif %}</p></div>
 {% endif %}
 
 <div class="plan-body">
@@ -31,9 +31,21 @@
       <dl class="dl">
         <div><dt>Current A.Y.</dt><dd class="t-mono">{{ ay }}, ends {{ term.end_date|date:"j M Y" }}</dd></div>
         <div><dt>Next A.Y.</dt><dd>{% if plan %}<span class="t-mono">{{ plan.label }}</span>{% else %}<span class="t-muted">Not set up</span>{% endif %}</dd></div>
+        {% if plan %}
+        <div>
+          <dt>Incoming Executives</dt>
+          <dd>
+            {% if nominees %}
+            <ul class="nominee-chips" role="list">{% for u in nominees %}<li><span class="chip chip--exec">{{ u.get_full_name|default:u.username }}</span></li>{% endfor %}</ul>
+            {% else %}
+            <span class="t-muted">Current Executives (default)</span>
+            {% endif %}
+          </dd>
+        </div>
+        {% endif %}
         {% if plan and plan.created_by %}<div><dt>Set up by</dt><dd>{{ plan.created_by.get_full_name|default:plan.created_by.username }}</dd></div>{% endif %}
       </dl>
-      <p class="t-muted plan-now__note">The plan is only a record of what you intend. Nothing closes and nobody changes seat until the handover, which needs every Executive to approve.</p>
+      <p class="t-muted plan-now__note">The plan is only a record of what you intend. Nothing closes and nobody takes Executive office until the handover, which needs every current Executive to approve.</p>
     </div>
   </section>
 
@@ -44,6 +56,20 @@
     {% if form.non_field_errors %}<div class="alert alert--danger" role="alert">{% include "shared/ui/_icon.html" with name="warning-circle" %}<ul>{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
     {% include "shared/ui/_field.html" with field=form.academic_year %}
     <div class="field-row">{% include "shared/ui/_field.html" with field=form.start_date %}{% include "shared/ui/_field.html" with field=form.end_date %}</div>
+    <fieldset class="field nominees{% if form.nominees.errors %} field--invalid{% endif %}">
+      <legend class="field__label">{{ form.nominees.label }}</legend>
+      {% if form.nominees.field.queryset.exists %}
+      <div class="nominees__list">
+        {% for opt in form.nominees %}
+        <label class="nominees__item" for="{{ opt.id_for_label }}">{{ opt.tag }}<span>{{ opt.choice_label }}</span></label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="t-muted">No members found in this A.Y.</p>
+      {% endif %}
+      <div class="field__help">{{ form.nominees.help_text }}</div>
+      {% for error in form.nominees.errors %}<p class="field__error" data-field-error>{% include "shared/ui/_icon.html" with name="warning-circle" class="icon--sm" %}<span>{{ error }}</span></p>{% endfor %}
+    </fieldset>
     <div class="plan-form__foot"><button type="submit" class="btn btn--primary">{% if plan %}Save changes{% else %}Set up next A.Y.{% endif %}</button></div>
   </form>
   {% endif %}
@@ -53,7 +79,7 @@
 <dialog class="overlay modal" id="plan-clear-modal" aria-labelledby="plan-clear-title">
   <div class="modal__panel">
     <h2 class="modal__title" id="plan-clear-title">Clear the plan for {{ plan.label }}?</h2>
-    <div class="modal__body"><p>The name and dates are removed. Nothing else changes, and you can set up a next A.Y. again any time.</p></div>
+    <div class="modal__body"><p>The name, dates and nominee slate are removed. Nothing else changes, and you can set up a next A.Y. again any time.</p></div>
     <form method="post" id="plan-clear-form" action="{% url 'term_plan_clear' organization.pk %}">{% csrf_token %}</form>
     <div class="modal__foot">
       <button type="button" class="btn btn--outline" data-dialog-close>Keep it</button>

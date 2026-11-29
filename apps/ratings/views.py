@@ -50,14 +50,6 @@ def page_context(access):
     return {"access": access, "organization": access.organization, "term": access.term, "ay": ay_label(access.term.label),
             "org_nav": org_nav(access), "active_page": "supplier_list"}
 
-
-# ---------------------------------------------------------------------------------------------------------------
-# IMPLEMENTATION 1: JOIN
-# Every rating in the organization, shown with the supplier it is about and the member who wrote it.
-#   tables:  accounts_supplierrating  JOIN  accounts_supplier (supplier_id)  JOIN  accounts_user (rated_by_id)
-#   select_related() makes Django fetch all three tables in ONE query using INNER JOINs, so the template can read
-#   rating.supplier.name and rating.rated_by.username without one extra query per row (the "N+1" problem).
-# ---------------------------------------------------------------------------------------------------------------
 class RatingsOverview(OrgRoleRequiredMixin, TemplateView):
     template_name = "ratings/ratings_overview.html"
 
@@ -71,12 +63,6 @@ class RatingsOverview(OrgRoleRequiredMixin, TemplateView):
         return context
 
 
-# ---------------------------------------------------------------------------------------------------------------
-# IMPLEMENTATION 2: SUBQUERY
-# Suppliers that nobody has rated yet.
-#   inner query:  SELECT supplier_id FROM accounts_supplierrating
-#   outer query:  SELECT * FROM accounts_supplier WHERE organization_id = <org> AND NOT (id IN (<inner query>))
-# ---------------------------------------------------------------------------------------------------------------
 class UnratedSuppliers(OrgRoleRequiredMixin, TemplateView):
     template_name = "ratings/unrated_suppliers.html"
 

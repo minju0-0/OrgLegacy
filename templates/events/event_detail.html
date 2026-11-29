@@ -3,7 +3,7 @@
 {% block title %}{{ event.title }} | {{ organization.name }}{% endblock %}
 {% block page_css %}<link rel="stylesheet" href="{% static 'css/events/events.css' %}">{% endblock %}
 {% block extra_js %}<script src="{% static 'js/eventlogs/eventlogs.js' %}" defer></script>{% endblock %}
-{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><a href="{% url 'event_list' organization.pk %}">Events</a><span aria-hidden="true">/</span><strong>{{ event.title|truncatechars:28 }}</strong>{% endblock %}
+{% block crumbs %}<a href="{% url 'home' %}">Home</a><span aria-hidden="true">/</span><a href="{% url 'organization_detail' organization.pk %}{{ org_nav.term_query }}">{{ organization.acronym|default:organization.name }}</a><span aria-hidden="true">/</span><a href="{% url 'event_list' organization.pk %}{{ org_nav.term_query }}">Events</a><span aria-hidden="true">/</span><strong>{{ event.title|truncatechars:28 }}</strong>{% endblock %}
 
 {% block content %}
 {% comment %}

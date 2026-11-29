@@ -45,7 +45,7 @@ def term_notes(access):
 def readable_notes(access, user):
     """Handover notes this member can open: current A.Y. plus closed archive A.Y.s for live members, or served A.Y.s for alumni."""
     qs = HandoverNote.objects.filter(organization=access.organization).select_related("author", "committee", "term")
-    if access.term.status in LIVE:
+    if access.term.status in LIVE or access.viewing_archive:
         return qs.filter(Q(term=access.term) | Q(term__status=Term.Status.CLOSED))
     served = Membership.objects.filter(user=user, organization=access.organization).values("term_id")
     return qs.filter(term_id__in=served)
@@ -140,22 +140,24 @@ class NoteCreate(OrgRoleRequiredMixin, View):
         ).exclude(user=request.user)
 
         if note.scope == HandoverNote.Scope.COMMITTEE and note.committee:
-            recipients = [
-                m.user
+            recipients = list({
+                m.user_id: m.user
                 for m in recipients_qs.filter(committee=note.committee).select_related("user")
-            ]
+            }.values())
             scope_desc = f"{note.committee.name} committee"
         else:
-            recipients = [
-                m.user
+            recipients = list({
+                m.user_id: m.user
                 for m in recipients_qs.filter(role=EXECUTIVE).select_related("user")
-            ]
+            }.values())
             scope_desc = "organization-wide"
 
         notify(
             recipients,
             f"{who} filed a {scope_desc} handover note.",
             reverse("handover_detail", args=[access.organization.pk, note.pk]),
+            org=access.organization.acronym or access.organization.name,
+            pref_key="handover_received",
         )
         messages.success(request, "Your handover note was saved.")
         return redirect(reverse("handover_detail", args=[access.organization.pk, note.pk]))

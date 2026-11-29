@@ -17,3 +17,4 @@
 
 .action-card__foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-5); }
 .btn--danger-quiet { color: var(--danger-fg); }
+.nominee-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }

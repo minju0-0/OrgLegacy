@@ -32,8 +32,8 @@ class ArchiveSearch(OrgRoleRequiredMixin, TemplateView):
         kind = (self.request.GET.get("kind") or "all").lower()
         term_filter = self.request.GET.get("term") or ""
 
-        if access.term.status in LIVE:
-            terms_qs = org.terms.filter(Q(pk=access.term.pk) | Q(status=Term.Status.CLOSED))
+        if access.term.status in LIVE or access.viewing_archive:
+            terms_qs = org.terms.filter(Q(status=Term.Status.CLOSED) | Q(pk=access.seat.term_id))
         else:
             served_ids = Membership.objects.filter(user=self.request.user, organization=org).values("term_id")
             terms_qs = org.terms.filter(pk__in=served_ids)
@@ -57,15 +57,18 @@ class ArchiveSearch(OrgRoleRequiredMixin, TemplateView):
             events_qs = events_qs.filter(term_id=int(term_filter))
             notes_qs = notes_qs.filter(term_id=int(term_filter))
 
-        if q:
+        has_filter = bool(q or (term_filter.isdigit() and int(term_filter) in allowed_term_ids) or kind != "all")
+        if has_filter:
             if kind in ("all", "events"):
-                ev_matches = events_qs.filter(
-                    Q(title__icontains=q)
-                    | Q(description__icontains=q)
-                    | Q(logs__what_happened__icontains=q)
-                    | Q(logs__challenges_lessons__icontains=q)
-                ).distinct()
-                for e in ev_matches[:20]:
+                ev_matches = events_qs
+                if q:
+                    ev_matches = ev_matches.filter(
+                        Q(title__icontains=q)
+                        | Q(description__icontains=q)
+                        | Q(logs__what_happened__icontains=q)
+                        | Q(logs__challenges_lessons__icontains=q)
+                    ).distinct()
+                for e in ev_matches.order_by("-date", "-pk")[:30]:
                     results.append({
                         "kind": "event",
                         "title": e.title,
@@ -76,27 +79,32 @@ class ArchiveSearch(OrgRoleRequiredMixin, TemplateView):
                         "meta": e.committee.name if e.committee else "Whole organization",
                     })
 
-            if kind in ("all", "suppliers"):
-                sup_matches = suppliers_qs.filter(
-                    Q(name__icontains=q)
-                    | Q(contact_info__icontains=q)
-                    | Q(cost_notes__icontains=q)
-                    | Q(ratings__comment__icontains=q)
-                ).distinct()
-                for s in sup_matches[:20]:
-                    results.append({
-                        "kind": "supplier",
-                        "title": s.name,
-                        "snippet": s.contact_info or s.cost_notes,
-                        "date": None,
-                        "ay": "Directory",
-                        "url": reverse("supplier_detail", args=[org.pk, s.pk]),
-                        "meta": s.cost_notes[:60] if s.cost_notes else "Supplier",
-                    })
+            if kind in ("all", "suppliers") and not (term_filter.isdigit() and not q and kind == "all"):
+                sup_matches = suppliers_qs
+                if q:
+                    sup_matches = sup_matches.filter(
+                        Q(name__icontains=q)
+                        | Q(contact_info__icontains=q)
+                        | Q(cost_notes__icontains=q)
+                        | Q(ratings__comment__icontains=q)
+                    ).distinct()
+                if q or kind == "suppliers":
+                    for s in sup_matches.order_by("name")[:30]:
+                        results.append({
+                            "kind": "supplier",
+                            "title": s.name,
+                            "snippet": s.contact_info or s.cost_notes,
+                            "date": None,
+                            "ay": "Directory",
+                            "url": reverse("supplier_detail", args=[org.pk, s.pk]),
+                            "meta": s.cost_notes[:60] if s.cost_notes else "Supplier",
+                        })
 
             if kind in ("all", "notes"):
-                note_matches = notes_qs.filter(Q(content__icontains=q)).distinct()
-                for n in note_matches[:20]:
+                note_matches = notes_qs
+                if q:
+                    note_matches = note_matches.filter(Q(content__icontains=q)).distinct()
+                for n in note_matches.order_by("-created_at", "-pk")[:30]:
                     results.append({
                         "kind": "note",
                         "title": f"{n.committee.name if n.committee else 'Organization'} Handover Note",
@@ -121,6 +129,7 @@ class ArchiveSearch(OrgRoleRequiredMixin, TemplateView):
             "active_page": "archive_search",
             "q": q,
             "kind": kind,
+            "has_filter": has_filter,
             "selected_term": term_filter,
             "term_options": term_options,
             "results": results,
